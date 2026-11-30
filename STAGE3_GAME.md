@@ -4,7 +4,7 @@
 
 Halaman /map tetap mengambil districts, plots, buildings, constructions, profile, profession, announcements, dan wallet dari Supabase. WorldMap mempertahankan HUD negara serta action/RPC Tahap 2. IsometricGame menjadi batas client untuk Phaser 3; modul Phaser dimuat dinamis setelah komponen dipasang di browser, sehingga window/document tidak diakses saat SSR.
 
-Koordinat grid plots diproyeksikan menjadi lantai isometrik. Bangunan aktif digambar di atas petak, konstruksi berjalan memakai perancah, dan titik petak tetap dapat dipilih melalui canvas. Posisi gerak hanya berada di memori browser. Klaim lahan, konstruksi, pekerjaan, dan saldo tetap melewati action/RPC server yang lama.
+Koordinat grid plots diproyeksikan menjadi lantai isometrik. Lookup bangunan menggunakan indeks petak sekali bangun (linear), dan posisi papan dipilih dari petak yang tersedia sehingga distrik jarang tidak memerlukan alokasi array sebesar seluruh kotak bounding. Bangunan aktif digambar di atas petak, konstruksi berjalan memakai perancah, dan titik petak tetap dapat dipilih melalui canvas. Posisi gerak hanya berada di memori browser. Klaim lahan, konstruksi, pekerjaan, dan saldo tetap melewati action/RPC server yang lama.
 
 ## Kontrol
 
@@ -37,7 +37,7 @@ Jalankan npm install, siapkan environment Supabase seperti pada README, lalu npm
 - Diverifikasi: npm run lint lulus; npm run build lulus; git diff --check lulus; halaman /map diuji pada desktop dan viewport 390×844; gerak panah, kamera, kontrol mobile, dan panel petak terlihat bekerja.
 - Belum diuji terpisah: setiap batas collision dan setiap breakpoint/browser. Tidak ada akun baru dibuat dan tidak ada transaksi dilakukan saat verifikasi.
 - Belum diuji: Realtime dua akun, RLS kanal privat, reconnect pada gangguan jaringan, serta sinkronisasi remote end-to-end. Akses project Supabase pengembangan belum tersedia di sesi ini; kebijakan database belum diterapkan. Identitas nama karakter remote masih memerlukan rancangan server-authoritative yang aman.
-- Belum dikerjakan: nama karakter remote terpercaya, interaksi profil pemain remote, aset sprite final, suara burung/sungai/langkah, optimasi FPS pada perangkat Android.
+- Belum dikerjakan: nama karakter remote terpercaya, interaksi profil pemain remote, aset sprite final, suara burung/sungai/langkah, profiling FPS pada perangkat Android dan batas kapasitas distrik maksimum belum dilakukan.
 - Database: tidak ada migration atau perubahan Supabase produksi.
 - Deploy: tidak didorong ke main dan tidak dideploy ke produksi. Perubahan berada di branch fitur sampai review tahap berikutnya.
 

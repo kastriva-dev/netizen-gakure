@@ -121,12 +121,13 @@ export function IsometricGame(props: Props) {
         const offsetY = 116;
         const worldWidth = (columns + rows) * TILE_W / 2 + 152;
         const worldHeight = (columns + rows) * TILE_H / 2 + 210;
+        const plotsById = new Map(props.plots.map((plot) => [plot.id, plot]));
+        const plotsByTile = new Map(props.plots.map((plot) => [`${plot.grid_x - minX}:${plot.grid_y - minY}`, plot]));
         const buildingsByTile = new Map<string, Building>();
         for (const building of props.buildings) {
-          const plot = props.plots.find((candidate) => candidate.id === building.plot_id);
+          const plot = plotsById.get(building.plot_id);
           if (plot) buildingsByTile.set(`${plot.grid_x - minX}:${plot.grid_y - minY}`, building);
         }
-        const plotsByTile = new Map(props.plots.map((plot) => [`${plot.grid_x - minX}:${plot.grid_y - minY}`, plot]));
         const constructionSet = new Set(props.constructionPlotIds);
         const pointAt = (x: number, y: number) => ({
           x: offsetX + (x - y) * TILE_W / 2,
@@ -148,7 +149,10 @@ export function IsometricGame(props: Props) {
         const rocks = [[3, 2], [columns - 3, rows - 3], [Math.floor(columns / 2), rows - 2]]
           .filter(([x, y]) => x >= 0 && y >= 0 && x < columns && y < rows && !buildingsByTile.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y));
         for (const [x, y] of rocks) blockedTiles.add(`${x}:${y}`);
-        const boardTile = Array.from({ length: columns * rows }, (_, index) => ({ x: index % columns, y: Math.floor(index / columns) }))
+        const boardTile = Array.from(plotsByTile.keys(), (key) => {
+          const [x, y] = key.split(":").map(Number);
+          return { x, y };
+        })
           .filter(({ x, y }) => !blockedTiles.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y))
           .sort((a, b) => Math.hypot(a.x - columns / 2, a.y - rows / 2) - Math.hypot(b.x - columns / 2, b.y - rows / 2))[0];
         if (boardTile) blockedTiles.add(`${boardTile.x}:${boardTile.y}`);
