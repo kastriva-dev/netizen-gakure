@@ -81,6 +81,11 @@
 @media(max-width:450px){.world-player{display:none}.world-currency{margin-left:auto}}
 @media(max-width:390px){.world-brand{gap:5px;font-size:9px}.world-stat{min-width:98px}.world-dock a{min-width:54px;padding-inline:6px}}
 
+.game-emotes{position:absolute;z-index:4;right:16px;bottom:58px;display:flex;gap:6px;padding:6px;border:1px solid #d9d2bb;border-radius:14px;background:#fff9e9e8;box-shadow:0 3px 12px #35352524;backdrop-filter:blur(8px)}
+.game-emotes button{display:grid;place-items:center;width:36px;height:36px;border:1px solid #e4dcc5;border-radius:10px;background:#fffdf5;font-size:18px;cursor:pointer;transition:transform .12s,background .12s}
+.game-emotes button:hover{transform:translateY(-2px);background:#f4dfaa}
+@media(max-width:760px){.game-emotes{right:auto;bottom:172px;left:10px;gap:4px;padding:4px}.game-emotes button{width:32px;height:32px;font-size:16px}}
+
 /* Small-screen layouts for the landing, citizen, and administration pages */
 @media(max-width:750px){
   nav:not(.world-dock){height:auto;min-height:68px;padding:10px 0;gap:10px;flex-wrap:wrap}

@@ -39,6 +39,8 @@ export function IsometricGame(props: Props) {
   const controlsRef = useRef<GameControls | null>(null);
   const selectRef = useRef(props.onSelectPlot);
   const publishPositionRef = useRef<(position: LocalPosition) => void>(() => undefined);
+  const publishEmoteRef = useRef<(emote: string) => void>(() => undefined);
+  const applyRemoteEmoteRef = useRef<(key: string, emote: string) => void>(() => undefined);
   const applyRemotePlayersRef = useRef<(players: RemotePlayer[]) => void>(() => undefined);
   const announcementRef = useRef(props.announcement);
   const playUiToneRef = useRef<() => void>(() => undefined);
@@ -252,7 +254,7 @@ export function IsometricGame(props: Props) {
           private facing = "down";
           private footstepClock = 0;
           private speed = 3.1;
-          private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; targetX: number; targetY: number; direction: string }>();
+          private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bubble: Phaser.GameObjects.Text | null; targetX: number; targetY: number; direction: string }>();
           private publishClock = 0;
           private walkClock = 0;
           private lastPublished: LocalPosition | null = null;
@@ -271,6 +273,14 @@ export function IsometricGame(props: Props) {
             if (boardTile) this.drawAnnouncementBoard(pointAt(boardTile.x, boardTile.y));
             this.createCharacter();
             applyRemotePlayersRef.current = (players) => this.setRemotePlayers(players);
+            applyRemoteEmoteRef.current = (key, emote) => {
+              const actor = this.remoteActors.get(key);
+              if (!actor) return;
+              actor.bubble?.destroy();
+              actor.bubble = this.add.text(actor.sprite.x, actor.sprite.y - 66, emote, { fontSize: "22px", backgroundColor: "#fff9e9", padding: { x: 7, y: 4 } }).setOrigin(0.5, 1).setDepth(actor.sprite.y + 25);
+              const bubble = actor.bubble;
+              this.time.delayedCall(1500, () => { if (actor.bubble === bubble) { bubble.destroy(); actor.bubble = null; } });
+            };
 
             this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
             this.cameras.main.setZoom(window.matchMedia("(max-width: 760px)").matches ? 0.88 : 1.05);
@@ -454,7 +464,7 @@ export function IsometricGame(props: Props) {
           private setRemotePlayers(players: RemotePlayer[]) {
             const active = new Set(players.map((player) => player.key));
             for (const [key, actor] of this.remoteActors) {
-              if (!active.has(key)) { actor.sprite.destroy(); actor.label.destroy(); this.remoteActors.delete(key); }
+              if (!active.has(key)) { actor.sprite.destroy(); actor.label.destroy(); actor.bubble?.destroy(); this.remoteActors.delete(key); }
             }
             for (const player of players) {
               let actor = this.remoteActors.get(player.key);
@@ -464,7 +474,7 @@ export function IsometricGame(props: Props) {
               if (!actor) {
                 const sprite = this.add.image(point.x, point.y, `citizen-${player.direction}-0`).setOrigin(0.5, 0.86);
                 const label = this.add.text(point.x, point.y - 42, "Warga online", { fontFamily: "Arial", fontSize: "10px", color: "#fff9e9", backgroundColor: "#536d68", padding: { x: 6, y: 3 } }).setOrigin(0.5, 1);
-                actor = { sprite, label, targetX: point.x, targetY: point.y, direction: player.direction };
+                actor = { sprite, label, bubble: null, targetX: point.x, targetY: point.y, direction: player.direction };
                 this.remoteActors.set(player.key, actor);
               }
               actor.targetX = point.x; actor.targetY = point.y; actor.direction = player.direction;
@@ -521,6 +531,7 @@ export function IsometricGame(props: Props) {
               actor.sprite.y = Phaser.Math.Linear(actor.sprite.y, actor.targetY, blend);
               actor.sprite.setDepth(actor.sprite.y + 15);
               actor.label.setPosition(actor.sprite.x, actor.sprite.y - 48).setDepth(actor.sprite.y + 18);
+              actor.bubble?.setPosition(actor.sprite.x, actor.sprite.y - 66).setDepth(actor.sprite.y + 25);
             }
             this.publishClock += delta;
             const moved = !this.lastPublished || Math.abs(this.gridX / Math.max(columns - 1, 1) - this.lastPublished.x) > 0.025 || Math.abs(this.gridY / Math.max(rows - 1, 1) - this.lastPublished.y) > 0.025 || this.facing !== this.lastPublished.direction;
@@ -569,6 +580,7 @@ export function IsometricGame(props: Props) {
     const sessionKey = crypto.randomUUID();
     const remotePlayers = new Map<string, RemotePlayer>();
     let lastSend = 0;
+    let lastEmote = 0;
 
     const publishPosition = (position: LocalPosition) => {
       const now = Date.now();
@@ -577,6 +589,13 @@ export function IsometricGame(props: Props) {
       void channel.send({ type: "broadcast", event: "position", payload: { key: sessionKey, x: position.x, y: position.y, direction: position.direction } });
     };
     publishPositionRef.current = publishPosition;
+    publishEmoteRef.current = (emote) => {
+      if (!channel || !["👋", "❤️", "🎉", "🌱"].includes(emote)) return;
+      const now = Date.now();
+      if (now - lastEmote < 1800) return;
+      lastEmote = now;
+      void channel.send({ type: "broadcast", event: "emote", payload: { key: sessionKey, emote } });
+    };
 
     const syncRemotePlayers = () => {
       if (!channel) return;
@@ -612,6 +631,13 @@ export function IsometricGame(props: Props) {
             remotePlayers.set(position.key, { key: position.key, x: position.x, y: position.y, direction: String(position.direction) });
             applyRemotePlayersRef.current([...remotePlayers.values()]);
           })
+          .on("broadcast", { event: "emote" }, ({ payload }) => {
+            if (!payload || typeof payload !== "object") return;
+            const message = payload as Record<string, unknown>;
+            if (typeof message.key !== "string" || message.key === sessionKey || !Object.keys(channel?.presenceState() ?? {}).includes(message.key)) return;
+            if (!["👋", "❤️", "🎉", "🌱"].includes(String(message.emote))) return;
+            applyRemoteEmoteRef.current(message.key, String(message.emote));
+          })
           .subscribe((status) => {
             if (disposed) return;
             if (status === "SUBSCRIBED") {
@@ -633,7 +659,9 @@ export function IsometricGame(props: Props) {
     return () => {
       disposed = true;
       publishPositionRef.current = () => undefined;
+      publishEmoteRef.current = () => undefined;
       applyRemotePlayersRef.current = () => undefined;
+      applyRemoteEmoteRef.current = () => undefined;
        if (channel && supabaseClient) void supabaseClient.removeChannel(channel);
     };
   }, [props.districtId, props.userId]);
@@ -668,6 +696,7 @@ export function IsometricGame(props: Props) {
       <button className="virtual-joystick" type="button" aria-label="Joystick gerak" onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setJoystick(event); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) setJoystick(event); }} onPointerUp={() => { touchRef.current = { x: 0, y: 0 }; }} onPointerCancel={() => { touchRef.current = { x: 0, y: 0 }; }}><span>✥</span></button>
       <button className="game-interact" type="button" onClick={() => controlsRef.current?.interact()}>E<br /><small>INTERAKSI</small></button>
     </div>
+    {props.userId && <div className="game-emotes" aria-label="Sapa warga di sekitar">{["👋", "❤️", "🎉", "🌱"].map((emote) => <button key={emote} type="button" aria-label={`Kirim emote ${emote}`} title={`Kirim ${emote}`} onClick={() => publishEmoteRef.current(emote)}>{emote}</button>)}</div>}
     {menuOpen && <div className="game-menu" role="dialog" aria-label="Menu permainan"><b>Menu dunia</b><p>{props.description}</p><p>{engineReady ? "Dunia siap dijelajahi." : "Menyiapkan dunia…"}</p><button type="button" onClick={() => setMenuOpen(false)}>Kembali bermain</button></div>}
     {announcementOpen && <div className="game-menu game-announcement" role="dialog" aria-modal="true" aria-label="Papan pengumuman negara"><button className="game-dialog-close" type="button" aria-label="Tutup pengumuman" onClick={() => setAnnouncementOpen(false)}>×</button><small>PAPAN PENGUMUMAN NEGARA</small><b>{announcementRef.current?.title ?? "Belum ada pengumuman"}</b><p>{announcementRef.current?.body ?? "Pengumuman terbaru akan muncul di sini."}</p><button type="button" onClick={() => setAnnouncementOpen(false)}>Tutup</button></div>}
   </div>;
