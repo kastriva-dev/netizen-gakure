@@ -37,7 +37,7 @@ Jalankan npm install, siapkan environment Supabase seperti pada README, lalu npm
 - Diverifikasi: npm run lint lulus; npm run build lulus; git diff --check lulus; halaman /map diuji pada desktop dan viewport 390×844; gerak panah, kamera, kontrol mobile, dan panel petak terlihat bekerja.
 - Belum diuji terpisah: setiap batas collision dan setiap breakpoint/browser. Tidak ada akun baru dibuat dan tidak ada transaksi dilakukan saat verifikasi.
 - Belum diuji: Realtime dua akun, RLS kanal privat, reconnect pada gangguan jaringan, serta sinkronisasi remote end-to-end. Akses project Supabase pengembangan belum tersedia di sesi ini; kebijakan database belum diterapkan. Identitas nama karakter remote masih memerlukan rancangan server-authoritative yang aman.
-- Belum dikerjakan: nama karakter remote terpercaya, interaksi profil pemain remote, aset sprite final, suara burung/sungai/langkah, profiling FPS pada perangkat Android dan batas kapasitas distrik maksimum belum dilakukan.
+- Belum dikerjakan: nama karakter remote terpercaya, interaksi profil pemain remote, aset sprite final, suara burung/sungai/langkah, profiling FPS pada perangkat Android, review visual lintas rasio desktop, dan batas kapasitas distrik maksimum belum dilakukan.
 - Database: tidak ada migration atau perubahan Supabase produksi.
 - Deploy: tidak didorong ke main dan tidak dideploy ke produksi. Perubahan berada di branch fitur sampai review tahap berikutnya.
 

@@ -212,21 +212,22 @@ export function IsometricGame(props: Props) {
           }
 
           private drawRiver() {
-            const graphics = this.add.graphics().setDepth(worldHeight / 2);
-            const a = pointAt(0, Math.max(0, rows - 1));
-            const b = pointAt(Math.max(0, columns - 1), 0);
+            const graphics = this.add.graphics().setDepth(2);
+            const a = pointAt(0, rows + 2);
+            const b = pointAt(Math.max(0, columns - 1), rows + 2);
+            const bend = pointAt((columns - 1) / 2, rows + 2.65);
             graphics.lineStyle(48, 0x829d79, 1);
-            graphics.beginPath(); graphics.moveTo(a.x - 80, a.y + 42); graphics.lineTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 48); graphics.lineTo(b.x + 100, b.y - 52); graphics.strokePath();
+            graphics.beginPath(); graphics.moveTo(a.x - 26, a.y + 14); graphics.lineTo(bend.x, bend.y + 22); graphics.lineTo(b.x + 46, b.y - 8); graphics.strokePath();
             graphics.lineStyle(35, 0x78a7a3, 0.95);
-            graphics.beginPath(); graphics.moveTo(a.x - 80, a.y + 42); graphics.lineTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 48); graphics.lineTo(b.x + 100, b.y - 52); graphics.strokePath();
+            graphics.beginPath(); graphics.moveTo(a.x - 26, a.y + 14); graphics.lineTo(bend.x, bend.y + 22); graphics.lineTo(b.x + 46, b.y - 8); graphics.strokePath();
             graphics.lineStyle(2, 0xd0e1cc, 0.55);
-            graphics.beginPath(); graphics.moveTo(a.x - 60, a.y + 36); graphics.lineTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 40); graphics.lineTo(b.x + 82, b.y - 58); graphics.strokePath();
+            graphics.beginPath(); graphics.moveTo(a.x - 18, a.y + 8); graphics.lineTo(bend.x, bend.y + 16); graphics.lineTo(b.x + 38, b.y - 14); graphics.strokePath();
           }
 
           private drawRoad() {
             const graphics = this.add.graphics().setDepth(worldHeight / 2 + 1);
-            const start = pointAt(0, rows * 0.58);
-            const end = pointAt(columns - 1, rows * 0.45);
+            const start = pointAt(0, rows + 0.1);
+            const end = pointAt(columns - 1, rows + 0.1);
             graphics.lineStyle(29, 0xb9ad90, 0.95);
             graphics.beginPath(); graphics.moveTo(start.x, start.y); graphics.lineTo(end.x, end.y); graphics.strokePath();
             graphics.lineStyle(21, 0x686858, 0.95);
