@@ -11,7 +11,7 @@ type RemotePlayer = { key: string; x: number; y: number; direction: string };
 type LocalPosition = { x: number; y: number; direction: string };
 type GameControls = { zoom: (amount: number) => void; interact: () => void; toggleMenu: () => void; setRemotePlayers: (players: RemotePlayer[]) => void };
 type Announcement = { title: string; body: string } | null;
-type AmbientAudio = { context: AudioContext; gain: GainNode };
+type AmbientAudio = { context: AudioContext; master: GainNode; river: GainNode; birdTimer: number | null };
 
 type Props = {
   districtName: string;
@@ -41,6 +41,9 @@ export function IsometricGame(props: Props) {
   const publishPositionRef = useRef<(position: LocalPosition) => void>(() => undefined);
   const applyRemotePlayersRef = useRef<(players: RemotePlayer[]) => void>(() => undefined);
   const announcementRef = useRef(props.announcement);
+  const playFootstepRef = useRef<() => void>(() => undefined);
+  const setRiverMixRef = useRef<(amount: number) => void>(() => undefined);
+  const riverProximityRef = useRef(0);
   const audioRef = useRef<AmbientAudio | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [announcementOpen, setAnnouncementOpen] = useState(false);
@@ -57,36 +60,86 @@ export function IsometricGame(props: Props) {
   useEffect(() => () => {
     const audio = audioRef.current;
     audioRef.current = null;
-    if (audio) void audio.context.close();
+    if (audio) {
+      if (audio.birdTimer !== null) window.clearTimeout(audio.birdTimer);
+      void audio.context.close();
+    }
   }, []);
+
+  const scheduleBirdCall = (audio: AmbientAudio) => {
+    if (audio.birdTimer !== null) window.clearTimeout(audio.birdTimer);
+    audio.birdTimer = window.setTimeout(() => {
+      if (audio.context.state !== "running") return;
+      const now = audio.context.currentTime;
+      const bird = audio.context.createOscillator();
+      const envelope = audio.context.createGain();
+      bird.type = "sine";
+      bird.frequency.setValueAtTime(1800 + Math.random() * 450, now);
+      bird.frequency.exponentialRampToValueAtTime(1250 + Math.random() * 300, now + 0.14);
+      envelope.gain.setValueAtTime(0.0001, now);
+      envelope.gain.exponentialRampToValueAtTime(0.12, now + 0.035);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+      bird.connect(envelope).connect(audio.master);
+      bird.start(now);
+      bird.stop(now + 0.36);
+      audio.birdTimer = null;
+      scheduleBirdCall(audio);
+    }, 4200 + Math.random() * 3800);
+  };
+
+  const playFootstep = () => {
+    const audio = audioRef.current;
+    if (!audio || audio.context.state !== "running") return;
+    const { context } = audio;
+    const duration = 0.07;
+    const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length);
+    const source = context.createBufferSource();
+    const filter = context.createBiquadFilter();
+    const envelope = context.createGain();
+    filter.type = "lowpass"; filter.frequency.value = 720;
+    envelope.gain.setValueAtTime(0.1, context.currentTime);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + duration);
+    source.buffer = buffer;
+    source.connect(filter).connect(envelope).connect(audio.master);
+    source.start();
+    source.stop(context.currentTime + duration);
+  };
+  playFootstepRef.current = playFootstep;
 
   const toggleSound = async () => {
     try {
       let audio = audioRef.current;
       if (!audio) {
         const context = new AudioContext();
-        const noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
-        const channel = noise.getChannelData(0);
-        for (let i = 0; i < channel.length; i++) channel[i] = (Math.random() * 2 - 1) * 0.22;
-        const source = context.createBufferSource();
-        source.buffer = noise;
-        source.loop = true;
-        const filter = context.createBiquadFilter();
-        filter.type = "lowpass";
-        filter.frequency.value = 380;
-        const gain = context.createGain();
-        gain.gain.value = volume * 0.11;
-        source.connect(filter).connect(gain).connect(context.destination);
-        source.start();
-        audio = { context, gain };
+        const master = context.createGain();
+        master.gain.value = volume;
+        master.connect(context.destination);
+        const makeNoise = (cutoff: number, kind: BiquadFilterType, gainValue: number) => {
+          const noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+          const samples = noise.getChannelData(0);
+          for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * 0.22;
+          const source = context.createBufferSource();
+          source.buffer = noise; source.loop = true;
+          const filter = context.createBiquadFilter(); filter.type = kind; filter.frequency.value = cutoff;
+          const gain = context.createGain(); gain.gain.value = gainValue;
+          source.connect(filter).connect(gain).connect(master); source.start();
+          return gain;
+        };
+        makeNoise(380, "lowpass", 0.11);
+        const river = makeNoise(680, "bandpass", riverProximityRef.current * 0.18);
+        audio = { context, master, river, birdTimer: null };
         audioRef.current = audio;
       }
       if (soundEnabled) {
+        if (audio.birdTimer !== null) { window.clearTimeout(audio.birdTimer); audio.birdTimer = null; }
         await audio.context.suspend();
         setSoundEnabled(false);
       } else {
-        audio.gain.gain.setTargetAtTime(volume * 0.11, audio.context.currentTime, 0.08);
+        audio.master.gain.setTargetAtTime(volume, audio.context.currentTime, 0.08);
         await audio.context.resume();
+        scheduleBirdCall(audio);
         setSoundEnabled(true);
       }
     } catch (cause) {
@@ -97,8 +150,17 @@ export function IsometricGame(props: Props) {
   const changeVolume = (value: number) => {
     setVolume(value);
     const audio = audioRef.current;
-    if (audio) audio.gain.gain.setTargetAtTime(value * 0.11, audio.context.currentTime, 0.08);
+    if (audio) audio.master.gain.setTargetAtTime(value, audio.context.currentTime, 0.08);
   };
+
+  const setRiverMix = (amount: number) => {
+    const audio = audioRef.current;
+    const clamped = Math.max(0, Math.min(1, amount));
+    if (Math.abs(clamped - riverProximityRef.current) < 0.02) return;
+    riverProximityRef.current = clamped;
+    if (audio) audio.river.gain.setTargetAtTime(clamped * 0.18, audio.context.currentTime, 0.4);
+  };
+  setRiverMixRef.current = setRiverMix;
 
   useEffect(() => {
     let disposed = false;
@@ -424,6 +486,7 @@ export function IsometricGame(props: Props) {
             const walking = length > 0.12;
             if (walking) this.walkClock += delta;
             const walkFrame = walking ? 1 + (Math.floor(this.walkClock / 170) % 2) : 0;
+            setRiverMixRef.current((this.gridY - (rows - 2.6)) / 1.6);
             this.player.setPosition(point.x, point.y + (length > 0 ? Math.sin(_time / 75) * 2 : 0));
             this.player.setTexture(`citizen-${this.facing}-${walkFrame}`);
             this.player.setDepth(point.y + 15);
@@ -441,7 +504,10 @@ export function IsometricGame(props: Props) {
               const position = { x: this.gridX / Math.max(columns - 1, 1), y: this.gridY / Math.max(rows - 1, 1), direction: this.facing };
               this.lastPublished = position; this.publishClock = 0; publishPositionRef.current(position);
             }
-            this.footstepClock += delta;
+            if (walking) {
+              this.footstepClock += delta;
+              if (this.footstepClock >= 340) { this.footstepClock = 0; playFootstepRef.current(); }
+            } else this.footstepClock = 0;
           }
         }
 
