@@ -41,9 +41,11 @@ export function IsometricGame(props: Props) {
   const publishPositionRef = useRef<(position: LocalPosition) => void>(() => undefined);
   const applyRemotePlayersRef = useRef<(players: RemotePlayer[]) => void>(() => undefined);
   const announcementRef = useRef(props.announcement);
+  const playUiToneRef = useRef<() => void>(() => undefined);
   const playFootstepRef = useRef<() => void>(() => undefined);
   const setRiverMixRef = useRef<(amount: number) => void>(() => undefined);
   const riverProximityRef = useRef(0);
+  const entryChimePlayedRef = useRef(false);
   const audioRef = useRef<AmbientAudio | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [announcementOpen, setAnnouncementOpen] = useState(false);
@@ -108,6 +110,24 @@ export function IsometricGame(props: Props) {
   };
   playFootstepRef.current = playFootstep;
 
+  const playUiTone = () => {
+    const audio = audioRef.current;
+    if (!audio || audio.context.state !== "running") return;
+    const now = audio.context.currentTime;
+    const oscillator = audio.context.createOscillator();
+    const envelope = audio.context.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(720, now);
+    oscillator.frequency.exponentialRampToValueAtTime(520, now + 0.16);
+    envelope.gain.setValueAtTime(0.0001, now);
+    envelope.gain.exponentialRampToValueAtTime(0.11, now + 0.018);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    oscillator.connect(envelope).connect(audio.master);
+    oscillator.start(now);
+    oscillator.stop(now + 0.24);
+  };
+  playUiToneRef.current = playUiTone;
+
   const toggleSound = async () => {
     try {
       let audio = audioRef.current;
@@ -139,6 +159,10 @@ export function IsometricGame(props: Props) {
       } else {
         audio.master.gain.setTargetAtTime(volume, audio.context.currentTime, 0.08);
         await audio.context.resume();
+        if (!entryChimePlayedRef.current) {
+          playUiToneRef.current();
+          entryChimePlayedRef.current = true;
+        }
         scheduleBirdCall(audio);
         setSoundEnabled(true);
       }
@@ -260,8 +284,8 @@ export function IsometricGame(props: Props) {
               const x = Math.round((xIso + yIso) / 2);
               const y = Math.round((yIso - xIso) / 2);
               const plot = plotsByTile.get(`${x}:${y}`);
-              if (plot) selectRef.current(plot);
-              else if (boardTile && Math.hypot(x - boardTile.x, y - boardTile.y) < 0.75) setAnnouncementOpen(true);
+              if (plot) { playUiToneRef.current(); selectRef.current(plot); }
+              else if (boardTile && Math.hypot(x - boardTile.x, y - boardTile.y) < 0.75) { playUiToneRef.current(); setAnnouncementOpen(true); }
             });
             this.input.keyboard?.on("keydown-E", () => this.interactNearby());
             this.input.keyboard?.on("keydown-ESC", () => setMenuOpen((open) => !open));
@@ -457,8 +481,8 @@ export function IsometricGame(props: Props) {
               if (distance < nearestDistance) { nearest = plot; nearestDistance = distance; }
             }
             const boardDistance = boardTile ? Math.hypot(boardTile.x - this.gridX, boardTile.y - this.gridY) : Number.POSITIVE_INFINITY;
-            if (boardDistance < 1.45 && boardDistance <= nearestDistance) setAnnouncementOpen(true);
-            else if (nearest && nearestDistance < 1.45) selectRef.current(nearest);
+            if (boardDistance < 1.45 && boardDistance <= nearestDistance) { playUiToneRef.current(); setAnnouncementOpen(true); }
+            else if (nearest && nearestDistance < 1.45) { playUiToneRef.current(); selectRef.current(nearest); }
           }
 
           update(_time: number, delta: number) {
