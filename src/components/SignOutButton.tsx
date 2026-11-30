@@ -1,0 +1,1 @@
+import {signOut} from "@/app/actions";export function SignOutButton(){return <form action={signOut}><button className="quiet-btn">Keluar</button></form>}

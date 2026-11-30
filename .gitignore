@@ -1,0 +1,9 @@
+node_modules
+.next
+out
+.env*
+!.env.example
+.vercel
+*.zip
+supabase/.temp/
+supabase/stage2-reviewed-draft.txt

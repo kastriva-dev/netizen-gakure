@@ -1,0 +1,1 @@
+import type { Metadata } from "next";import "./globals.css";export const metadata:Metadata={title:"NETIZEN GAKURE — Dunia Milik Warga",description:"A Digital Nation by Kastriva. Bangun kehidupanmu di republik virtual."};export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="id"><body>{children}</body></html>}
