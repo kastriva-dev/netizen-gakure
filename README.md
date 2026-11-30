@@ -20,6 +20,7 @@ Di Authentication → URL Configuration, set Site URL http://localhost:3000; tam
 @supabase/ssr menyimpan sesi di cookies. src/proxy.ts memperbarui sesi dengan auth.getClaims(). Dashboard warga dan admin memverifikasi akun via auth.getUser() di server. Profil dibuat otomatis saat pendaftaran; trigger database memeriksa nama karakter unik.
 
 ## Fitur setelah migrasi
+- Route `/map` kini menjadi layar dunia isometrik 2.5D yang responsif: petak dan bangunan dibaca dari Supabase, pilihan distrik, kontrol zoom, detail lahan, serta alur klaim/bangun/bantu/selesaikan konstruksi memakai aksi server dan RPC yang tersedia.
 - Profil warga, profesi, level/XP, dompet dan riwayat transaksi.
 - Peta distrik/petak dari database; klaim lahan awal satu kali melalui RPC atomik.
 - Pekerjaan sesuai profesi; RPC mengunci profil, memeriksa cooldown, menambah WGC, dan mencatat ledger/aktivitas dalam transaksi.

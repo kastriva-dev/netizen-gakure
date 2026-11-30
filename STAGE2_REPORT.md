@@ -8,13 +8,14 @@
 - Audit lanjutan menemukan izin tabel Data API belum diberikan pada hampir semua tabel. Setelah migrasi `20261130072801_restore_data_api_access.sql` diterapkan, hak baca terverifikasi pada 15 tabel untuk `authenticated` dan 7 tabel publik untuk `anon`, semuanya tetap dilindungi RLS.
 - Uji Data API setelah perbaikan: `districts` merespons HTTP 200 dengan 1 baris; `plots` HTTP 200 dengan 96 baris. `announcements` bisa di-insert oleh role authenticated pada tingkat grant tetapi RLS membatasi operasi itu ke admin/presiden; `anon` tidak punya izin insert. Eksekusi langsung fungsi trigger `on_signup` untuk `anon` terverifikasi nonaktif.
 - Advisor Supabase masih menampilkan temuan kebijakan berulang, RLS init-plan, foreign-key index, dan `population_count` SECURITY DEFINER publik. `on_signup` sudah dicabut izin eksekusi langsung; temuan performa dan agregat publik belum diubah.
+- Peta `/map` diperbarui menjadi layar dunia isometrik 2.5D responsif. Petak, bangunan, konstruksi, populasi, saldo warga, dan pengumuman memakai data Supabase; aksi yang tersedia terhubung ke server action/RPC yang sudah ada. Route peta diperiksa langsung di browser lokal.
 - `npm run lint` lulus; `npm run build` lulus. Build menghasilkan route publik `/`, `/login`, `/register`, route dinamis `/dashboard`, `/map`, `/admin`, dan `/auth/callback`.
 
 ## Masih memerlukan konfigurasi dan pengujian
 - Registrasi/login/logout, pembuatan profil, klaim lahan, pekerjaan dan cooldown, debit pembangunan, bantuan warga, dan pembatasan role admin memerlukan akun nyata yang terdaftar.
 - Tidak dibuat akun demo dan tidak dijalankan transaksi uji pada data project aktif. Pengujian lintas akun/serangan RLS belum dieksekusi.
 - Pemeriksaan HTTP lokal production: `/`, `/login`, `/register`, `/map` merespons 200; `/dashboard` dan `/admin` tanpa sesi merespons 307 (dialihkan oleh proteksi sesi).
-- Tampilan belum diperiksa manual pada ukuran desktop dan mobile.
+- Tampilan mobile sudah memiliki layout khusus; pemeriksaan manual lintas ukuran desktop/mobile masih perlu dilakukan.
 
 ## Konfigurasi manual
 - `.env.local` tersedia lokal untuk URL dan publishable key project; tidak dimasukkan ZIP. Tidak ada service-role/secret key di client.

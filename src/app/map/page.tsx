@@ -1,2 +1,46 @@
-import Link from "next/link";import {createClient} from "@/lib/supabase/server";import {hasSupabaseConfig} from "@/lib/supabase/config";import {PlotGrid} from "@/components/PlotGrid";export const dynamic="force-dynamic";
-export default async function Map(){if(!hasSupabaseConfig)return <main><nav><Link className="brand" href="/">✦ NETIZEN GAKURE</Link></nav><div className="panel"><h2>Hubungkan Supabase</h2><p>Isi .env.local dan terapkan migrasi untuk memuat peta.</p></div></main>;const s=await createClient();const[{data:districts,error:dError},{data:plots,error:pError},{data:{user}}]=await Promise.all([s.from("districts").select("id,name,description").order("name"),s.from("plots").select("id,plot_code,grid_x,grid_y,owner_id,district_id").order("plot_code"),s.auth.getUser()]);const{data:claim}=user?await s.from("starter_claims").select("plot_id").eq("user_id",user.id).maybeSingle():{data:null};return <main><nav><Link className="brand" href="/">✦ NETIZEN GAKURE</Link><Link href="/dashboard">Dashboard →</Link></nav><h2>Peta <em>negara.</em></h2>{(dError||pError)&&<div className="panel error">Migrasi belum diterapkan.</div>}{districts?.map(d=><section className="panel" key={d.id}><h3>{d.name}</h3><small>{d.description}</small><PlotGrid plots={(plots??[]).filter(x=>x.district_id===d.id)} owned={user?.id??null} canClaim={Boolean(user&&!claim)}/></section>)}{!districts?.length&&!dError&&<p>Belum ada distrik. Jalankan seed data.</p>}{!user&&<p className="muted">Masuk untuk mengklaim lahan awal. <Link href="/login">Masuk →</Link></p>}{claim&&<p className="success">Lahan awal Anda sudah diklaim.</p>}</main>}
+import Link from "next/link";
+import { WorldMap } from "@/components/WorldMap";
+import { hasSupabaseConfig } from "@/lib/supabase/config";
+import { createClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
+
+export default async function MapPage() {
+  if (!hasSupabaseConfig) {
+    return <main className="world-fallback"><Link className="world-brand" href="/">✦ NETIZEN GAKURE</Link><section className="world-empty"><span>⌂</span><h1>Hubungkan Supabase</h1><p>Konfigurasikan environment dan terapkan migrasi untuk membuka dunia Netizen Gakure.</p><Link href="/login">Kembali ke halaman utama</Link></section></main>;
+  }
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const [districtResult, plotResult, buildingResult, constructionResult, typeResult, populationResult, announcementResult] = await Promise.all([
+    supabase.from("districts").select("id,name,description").order("name"),
+    supabase.from("plots").select("id,plot_code,grid_x,grid_y,owner_id,district_id").order("grid_x").order("grid_y"),
+    supabase.from("buildings").select("id,plot_id,building_type_id,owner_id"),
+    supabase.from("constructions").select("id,plot_id,building_type_id,owner_id,status,started_at,completes_at"),
+    supabase.from("building_types").select("id,slug,name,cost_wgc,cost_gem").order("cost_wgc"),
+    supabase.rpc("population_count"),
+    supabase.from("announcements").select("title,body").eq("published", true).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+
+  const [profileResult, walletResult, claimResult] = user ? await Promise.all([
+    supabase.from("profiles").select("id,character_name,level,profession_id").eq("id", user.id).maybeSingle(),
+    supabase.from("wallets").select("currency,balance").eq("owner_id", user.id),
+    supabase.from("starter_claims").select("plot_id").eq("user_id", user.id).maybeSingle(),
+  ]) : [{ data: null }, { data: [] }, { data: null }];
+  const professionId = profileResult.data?.profession_id;
+  const professionResult = professionId ? await supabase.from("professions").select("name").eq("id", professionId).maybeSingle() : { data: null };
+
+  return <WorldMap
+    districts={districtResult.data ?? []}
+    plots={plotResult.data ?? []}
+    buildings={buildingResult.data ?? []}
+    constructions={constructionResult.data ?? []}
+    buildingTypes={typeResult.data ?? []}
+    population={typeof populationResult.data === "number" ? populationResult.data : null}
+    profile={profileResult.data}
+    professionName={professionResult.data?.name ?? null}
+    wallets={walletResult.data ?? []}
+    claimedPlotId={claimResult.data?.plot_id ?? null}
+    announcement={announcementResult.data}
+  />;
+}
