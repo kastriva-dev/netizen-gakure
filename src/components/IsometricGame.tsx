@@ -1,0 +1,495 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+
+type Plot = { id: string; plot_code: string; grid_x: number; grid_y: number; owner_id: string | null; district_id: string };
+type Building = { plot_id: string; owner_id: string };
+type TouchVector = { x: number; y: number };
+type RemotePlayer = { key: string; x: number; y: number; direction: string };
+type LocalPosition = { x: number; y: number; direction: string };
+type GameControls = { zoom: (amount: number) => void; interact: () => void; toggleMenu: () => void; setRemotePlayers: (players: RemotePlayer[]) => void };
+type Announcement = { title: string; body: string } | null;
+
+type Props = {
+  districtName: string;
+  districtId: string;
+  description: string;
+  userId: string | null;
+  plots: Plot[];
+  buildings: Building[];
+  constructionPlotIds: string[];
+  claimedPlotId: string | null;
+  characterName: string;
+  professionName: string | null;
+  level: number;
+  wgc: number | undefined;
+  announcement: Announcement;
+  onSelectPlot: (plot: Plot) => void;
+};
+
+const TILE_W = 92;
+const TILE_H = 46;
+
+export function IsometricGame(props: Props) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const touchRef = useRef<TouchVector>({ x: 0, y: 0 });
+  const controlsRef = useRef<GameControls | null>(null);
+  const selectRef = useRef(props.onSelectPlot);
+  const publishPositionRef = useRef<(position: LocalPosition) => void>(() => undefined);
+  const applyRemotePlayersRef = useRef<(players: RemotePlayer[]) => void>(() => undefined);
+  const announcementRef = useRef(props.announcement);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [announcementOpen, setAnnouncementOpen] = useState(false);
+  const [engineReady, setEngineReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [connectionState, setConnectionState] = useState("Eksplorasi pribadi");
+  const [onlineCount, setOnlineCount] = useState(0);
+
+  selectRef.current = props.onSelectPlot;
+  announcementRef.current = props.announcement;
+
+  useEffect(() => {
+    let disposed = false;
+    let game: { destroy: (removeCanvas: boolean, noReturn?: boolean) => void } | null = null;
+
+    async function startGame() {
+      if (!mountRef.current || props.plots.length === 0) return;
+
+      try {
+        const phaserModule = await import("phaser");
+        if (disposed || !mountRef.current) return;
+        const Phaser = phaserModule.default;
+        const minX = Math.min(...props.plots.map((plot) => plot.grid_x));
+        const minY = Math.min(...props.plots.map((plot) => plot.grid_y));
+        const maxX = Math.max(...props.plots.map((plot) => plot.grid_x));
+        const maxY = Math.max(...props.plots.map((plot) => plot.grid_y));
+        const columns = maxX - minX + 1;
+        const rows = maxY - minY + 1;
+        const offsetX = rows * TILE_W / 2 + 76;
+        const offsetY = 116;
+        const worldWidth = (columns + rows) * TILE_W / 2 + 152;
+        const worldHeight = (columns + rows) * TILE_H / 2 + 210;
+        const buildingsByTile = new Map<string, Building>();
+        for (const building of props.buildings) {
+          const plot = props.plots.find((candidate) => candidate.id === building.plot_id);
+          if (plot) buildingsByTile.set(`${plot.grid_x - minX}:${plot.grid_y - minY}`, building);
+        }
+        const plotsByTile = new Map(props.plots.map((plot) => [`${plot.grid_x - minX}:${plot.grid_y - minY}`, plot]));
+        const constructionSet = new Set(props.constructionPlotIds);
+        const pointAt = (x: number, y: number) => ({
+          x: offsetX + (x - y) * TILE_W / 2,
+          y: offsetY + (x + y) * TILE_H / 2,
+        });
+        const blockedTiles = new Set(buildingsByTile.keys());
+        let spawn = props.claimedPlotId ? props.plots.find((plot) => plot.id === props.claimedPlotId) : undefined;
+        if (props.claimedPlotId && (!spawn || buildingsByTile.has(`${spawn.grid_x - minX}:${spawn.grid_y - minY}`))) {
+          spawn = props.plots.find((plot) => !buildingsByTile.has(`${plot.grid_x - minX}:${plot.grid_y - minY}`));
+        }
+        const initialX = spawn ? spawn.grid_x - minX : (columns - 1) / 2;
+        const initialY = spawn ? spawn.grid_y - minY : (rows - 1) / 2;
+        const trees = [
+          [1, 1], [columns - 2, 1], [1, rows - 2], [columns - 2, rows - 2],
+          [Math.floor(columns * 0.72), Math.floor(rows * 0.25)],
+          [Math.floor(columns * 0.25), Math.floor(rows * 0.72)],
+        ].filter(([x, y]) => x >= 0 && y >= 0 && x < columns && y < rows && !buildingsByTile.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y));
+        for (const [x, y] of trees) blockedTiles.add(`${x}:${y}`);
+        const rocks = [[3, 2], [columns - 3, rows - 3], [Math.floor(columns / 2), rows - 2]]
+          .filter(([x, y]) => x >= 0 && y >= 0 && x < columns && y < rows && !buildingsByTile.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y));
+        for (const [x, y] of rocks) blockedTiles.add(`${x}:${y}`);
+        const boardTile = Array.from({ length: columns * rows }, (_, index) => ({ x: index % columns, y: Math.floor(index / columns) }))
+          .filter(({ x, y }) => !blockedTiles.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y))
+          .sort((a, b) => Math.hypot(a.x - columns / 2, a.y - rows / 2) - Math.hypot(b.x - columns / 2, b.y - rows / 2))[0];
+        if (boardTile) blockedTiles.add(`${boardTile.x}:${boardTile.y}`);
+
+        class WorldScene extends Phaser.Scene {
+          private player!: Phaser.GameObjects.Image;
+          private nameTag!: Phaser.GameObjects.Text;
+          private keys: Record<string, { isDown: boolean }> = {};
+          private gridX = initialX;
+          private gridY = initialY;
+          private facing = "down";
+          private footstepClock = 0;
+          private speed = 3.1;
+          private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; targetX: number; targetY: number; direction: string }>();
+          private publishClock = 0;
+          private lastPublished: LocalPosition | null = null;
+
+          constructor() { super("netizen-world"); }
+
+          create() {
+            const background = this.add.graphics();
+            background.fillGradientStyle(0x9fbd94, 0x9fbd94, 0xe2dfbe, 0xe2dfbe, 1);
+            background.fillRect(0, 0, worldWidth, worldHeight);
+            this.drawLand();
+            this.drawRiver();
+            this.drawRoad();
+            this.drawDecorations();
+            this.drawHouses();
+            if (boardTile) this.drawAnnouncementBoard(pointAt(boardTile.x, boardTile.y));
+            this.createCharacter();
+            applyRemotePlayersRef.current = (players) => this.setRemotePlayers(players);
+
+            this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
+            this.cameras.main.setZoom(window.matchMedia("(max-width: 760px)").matches ? 0.88 : 1.05);
+            this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
+            this.cameras.main.setDeadzone(120, 90);
+            this.keys = this.input.keyboard?.addKeys("W,A,S,D,UP,DOWN,LEFT,RIGHT,E,ESC", false) as Record<string, { isDown: boolean }> ?? {};
+            this.input.on("pointerdown", (pointer: { x: number; y: number }) => {
+              const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+              const xIso = (worldPoint.x - offsetX) / (TILE_W / 2);
+              const yIso = (worldPoint.y - offsetY) / (TILE_H / 2);
+              const x = Math.round((xIso + yIso) / 2);
+              const y = Math.round((yIso - xIso) / 2);
+              const plot = plotsByTile.get(`${x}:${y}`);
+              if (plot) selectRef.current(plot);
+              else if (boardTile && Math.hypot(x - boardTile.x, y - boardTile.y) < 0.75) setAnnouncementOpen(true);
+            });
+            this.input.keyboard?.on("keydown-E", () => this.interactNearby());
+            this.input.keyboard?.on("keydown-ESC", () => setMenuOpen((open) => !open));
+            controlsRef.current = {
+              zoom: (amount) => this.cameras.main.setZoom(Phaser.Math.Clamp(this.cameras.main.zoom + amount, 0.62, 1.55)),
+              interact: () => this.interactNearby(),
+              toggleMenu: () => setMenuOpen((open) => !open),
+              setRemotePlayers: (players) => this.setRemotePlayers(players),
+            };
+            setEngineReady(true);
+          }
+
+          private drawRiver() {
+            const graphics = this.add.graphics().setDepth(worldHeight / 2);
+            const a = pointAt(0, Math.max(0, rows - 1));
+            const b = pointAt(Math.max(0, columns - 1), 0);
+            graphics.lineStyle(48, 0x829d79, 1);
+            graphics.beginPath(); graphics.moveTo(a.x - 80, a.y + 42); graphics.lineTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 48); graphics.lineTo(b.x + 100, b.y - 52); graphics.strokePath();
+            graphics.lineStyle(35, 0x78a7a3, 0.95);
+            graphics.beginPath(); graphics.moveTo(a.x - 80, a.y + 42); graphics.lineTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 48); graphics.lineTo(b.x + 100, b.y - 52); graphics.strokePath();
+            graphics.lineStyle(2, 0xd0e1cc, 0.55);
+            graphics.beginPath(); graphics.moveTo(a.x - 60, a.y + 36); graphics.lineTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 40); graphics.lineTo(b.x + 82, b.y - 58); graphics.strokePath();
+          }
+
+          private drawRoad() {
+            const graphics = this.add.graphics().setDepth(worldHeight / 2 + 1);
+            const start = pointAt(0, rows * 0.58);
+            const end = pointAt(columns - 1, rows * 0.45);
+            graphics.lineStyle(29, 0xb9ad90, 0.95);
+            graphics.beginPath(); graphics.moveTo(start.x, start.y); graphics.lineTo(end.x, end.y); graphics.strokePath();
+            graphics.lineStyle(21, 0x686858, 0.95);
+            graphics.beginPath(); graphics.moveTo(start.x, start.y); graphics.lineTo(end.x, end.y); graphics.strokePath();
+            graphics.lineStyle(1, 0xe7d9b6, 0.65);
+            graphics.beginPath(); graphics.moveTo(start.x, start.y); graphics.lineTo(end.x, end.y); graphics.strokePath();
+          }
+
+          private drawLand() {
+            const ordered = [...props.plots].sort((a, b) => (a.grid_x + a.grid_y) - (b.grid_x + b.grid_y));
+            for (const plot of ordered) {
+              const x = plot.grid_x - minX; const y = plot.grid_y - minY; const point = pointAt(x, y);
+              const tile = this.add.graphics({ x: point.x, y: point.y });
+              const owned = Boolean(plot.owner_id);
+              const color = owned ? 0xb9cc9f : ((x + y) % 2 === 0 ? 0xc8d6ae : 0xc1d0a5);
+              tile.fillStyle(color, 1); tile.lineStyle(1, 0x849875, 0.7);
+              tile.beginPath(); tile.moveTo(0, -TILE_H / 2); tile.lineTo(TILE_W / 2, 0); tile.lineTo(0, TILE_H / 2); tile.lineTo(-TILE_W / 2, 0); tile.closePath(); tile.fillPath(); tile.strokePath();
+              if (owned) { tile.fillStyle(0x397855, 1); tile.fillCircle(0, 0, 3); }
+              const code = this.add.text(point.x, point.y + 6, plot.plot_code.split("-").slice(-2).join("-"), { fontFamily: "Arial", fontSize: "8px", color: "#637557" }).setOrigin(0.5).setAlpha(0.85);
+              code.setDepth(point.y + 2);
+              tile.setDepth(point.y - 2);
+            }
+          }
+
+          private drawDecorations() {
+            for (const [x, y] of rocks) {
+              const point = pointAt(x, y);
+              const rock = this.add.ellipse(point.x, point.y, 25, 16, 0x8b8a76, 0.95).setStrokeStyle(2, 0x6f705f, 1);
+              rock.setDepth(point.y + 4);
+            }
+            const mountain = this.add.graphics();
+            mountain.fillStyle(0x71876d, 0.9);
+            mountain.fillTriangle(15, 170, worldWidth * 0.24, 22, worldWidth * 0.47, 170);
+            mountain.fillStyle(0x85977a, 0.9);
+            mountain.fillTriangle(worldWidth * 0.48, 145, worldWidth * 0.75, 8, worldWidth - 15, 145);
+            mountain.fillStyle(0xe2e2d0, 0.8);
+            mountain.fillTriangle(worldWidth * 0.24, 22, worldWidth * 0.31, 70, worldWidth * 0.36, 58);
+            mountain.setDepth(1);
+
+            for (const [x, y] of trees) {
+              const point = pointAt(x, y);
+              const tree = this.add.graphics({ x: point.x, y: point.y - 7 });
+              tree.fillStyle(0x72543b, 1); tree.fillRect(-3, 2, 6, 18);
+              tree.fillStyle(0x386b50, 1); tree.fillTriangle(0, -34, -17, 1, 17, 1);
+              tree.fillStyle(0x4f805b, 1); tree.fillTriangle(0, -25, -14, 8, 14, 8);
+              tree.setDepth(point.y + 14);
+              const shadow = this.add.ellipse(point.x, point.y + 12, 30, 12, 0x364932, 0.18);
+              shadow.setDepth(point.y - 1);
+            }
+
+          }
+
+          private drawHouses() {
+            for (const plot of props.plots) {
+              const building = buildingsByTile.get(`${plot.grid_x - minX}:${plot.grid_y - minY}`);
+              const underConstruction = constructionSet.has(plot.id);
+              if (!building && !underConstruction) continue;
+              const point = pointAt(plot.grid_x - minX, plot.grid_y - minY);
+              if (building) {
+              const house = this.add.graphics({ x: point.x, y: point.y - 17 });
+              house.fillStyle(0x624b37, 0.2); house.fillEllipse(0, 29, 54, 18);
+              house.fillStyle(building.owner_id === plot.owner_id ? 0xd6ad55 : 0xa95e45, 1);
+              house.fillPoints([{ x: 0, y: -28 }, { x: 27, y: -8 }, { x: 0, y: 6 }, { x: -27, y: -8 }], true);
+              house.fillStyle(0xf2e6c7, 1); house.fillRect(-20, -8, 40, 27);
+              house.fillStyle(0xd4c5a0, 1); house.fillPoints([{ x: 20, y: -8 }, { x: 28, y: -13 }, { x: 28, y: 13 }, { x: 20, y: 19 }], true);
+              house.fillStyle(0x785b3f, 1); house.fillRect(-5, 2, 10, 17);
+              house.fillStyle(0x739697, 1); house.fillRect(-15, -2, 7, 7); house.fillRect(8, -2, 7, 7);
+              house.setDepth(point.y + 8);
+              }
+              if (underConstruction) {
+                const scaffold = this.add.graphics({ x: point.x + 22, y: point.y - 36 });
+                scaffold.lineStyle(3, 0xb78332, 1); scaffold.strokeRect(-8, -10, 20, 36); scaffold.lineBetween(-11, -12, 16, -12); scaffold.setDepth(point.y + 18);
+              }
+            }
+          }
+
+          private drawAnnouncementBoard(point: { x: number; y: number }) {
+            const board = this.add.graphics({ x: point.x + 24, y: point.y - 20 });
+            board.fillStyle(0x624b37, 1); board.fillRect(-3, 0, 6, 26);
+            board.fillStyle(0x174c36, 1); board.fillRoundedRect(-27, -25, 54, 31, 4);
+            board.lineStyle(2, 0xd6ad55, 1); board.strokeRoundedRect(-27, -25, 54, 31, 4);
+            board.fillStyle(0xf4f0e5, 1); board.fillRect(-18, -17, 36, 2); board.fillRect(-14, -10, 28, 2);
+            board.setDepth(point.y + 22);
+            this.add.text(point.x + 24, point.y - 54, "PAPAN NEGARA", { fontFamily: "Arial", fontSize: "8px", color: "#fff9e9", backgroundColor: "#174c36", padding: { x: 4, y: 2 } }).setOrigin(0.5, 1).setDepth(point.y + 23);
+          }
+
+          private createCharacter() {
+            const shadow = this.add.ellipse(0, 17, 26, 10, 0x253628, 0.28).setDepth(0);
+            const start = pointAt(this.gridX, this.gridY);
+            shadow.setPosition(start.x, start.y + 11);
+            const palette: Record<string, number> = { down: 0x1e5544, up: 0x345740, left: 0x285a4c, right: 0x285a4c };
+            for (const [direction, color] of Object.entries(palette)) {
+              const g = this.make.graphics({ x: 0, y: 0 }, false);
+              g.fillStyle(0x26332e, 0.18); g.fillEllipse(16, 43, 24, 8);
+              g.fillStyle(0xd6ad55, 1); g.fillRoundedRect(7, 23, 7, 17, 3); g.fillRoundedRect(18, 23, 7, 17, 3);
+              g.fillStyle(color, 1); g.fillRoundedRect(5, 15, 22, 19, 7);
+              g.fillStyle(0xd8a77f, 1); g.fillCircle(16, 11, 9);
+              g.fillStyle(0x302a28, 1); g.fillEllipse(16, 6, 19, 10);
+              g.fillTriangle(7, 7, 12, 0, 15, 9); g.fillTriangle(14, 6, 22, 0, 26, 10);
+              if (direction === "down") { g.fillStyle(0x26332e, 1); g.fillCircle(12, 12, 1); g.fillCircle(20, 12, 1); }
+              if (direction === "left") { g.fillStyle(0x26332e, 1); g.fillCircle(10, 12, 1); }
+              if (direction === "right") { g.fillStyle(0x26332e, 1); g.fillCircle(22, 12, 1); }
+              g.generateTexture(`citizen-${direction}`, 32, 48); g.destroy();
+            }
+            this.player = this.add.image(start.x, start.y, "citizen-down").setOrigin(0.5, 0.82).setDepth(start.y + 15);
+            this.nameTag = this.add.text(start.x, start.y - 42, props.characterName, { fontFamily: "Arial", fontSize: "12px", color: "#fff9e9", backgroundColor: "#174c36", padding: { x: 7, y: 4 }, fontStyle: "bold" }).setOrigin(0.5, 1).setDepth(start.y + 18);
+          }
+
+          private setRemotePlayers(players: RemotePlayer[]) {
+            const active = new Set(players.map((player) => player.key));
+            for (const [key, actor] of this.remoteActors) {
+              if (!active.has(key)) { actor.sprite.destroy(); actor.label.destroy(); this.remoteActors.delete(key); }
+            }
+            for (const player of players) {
+              let actor = this.remoteActors.get(player.key);
+              const x = Phaser.Math.Clamp(player.x, 0, 1) * (columns - 1);
+              const y = Phaser.Math.Clamp(player.y, 0, 1) * (rows - 1);
+              const point = pointAt(x, y);
+              if (!actor) {
+                const sprite = this.add.image(point.x, point.y, `citizen-${player.direction}`).setOrigin(0.5, 0.82);
+                const label = this.add.text(point.x, point.y - 42, "Warga online", { fontFamily: "Arial", fontSize: "10px", color: "#fff9e9", backgroundColor: "#536d68", padding: { x: 6, y: 3 } }).setOrigin(0.5, 1);
+                actor = { sprite, label, targetX: point.x, targetY: point.y, direction: player.direction };
+                this.remoteActors.set(player.key, actor);
+              }
+              actor.targetX = point.x; actor.targetY = point.y; actor.direction = player.direction;
+              actor.sprite.setTexture(`citizen-${player.direction}`);
+            }
+          }
+
+          private interactNearby() {
+            let nearest: Plot | undefined;
+            let nearestDistance = Number.POSITIVE_INFINITY;
+            for (const plot of props.plots) {
+              const x = plot.grid_x - minX; const y = plot.grid_y - minY;
+              const distance = Math.hypot(x - this.gridX, y - this.gridY);
+              if (distance < nearestDistance) { nearest = plot; nearestDistance = distance; }
+            }
+            const boardDistance = boardTile ? Math.hypot(boardTile.x - this.gridX, boardTile.y - this.gridY) : Number.POSITIVE_INFINITY;
+            if (boardDistance < 1.45 && boardDistance <= nearestDistance) setAnnouncementOpen(true);
+            else if (nearest && nearestDistance < 1.45) selectRef.current(nearest);
+          }
+
+          update(_time: number, delta: number) {
+            const active = document.activeElement;
+            if (active instanceof HTMLElement && (active.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName))) return;
+            const touch = touchRef.current;
+            let dx = (Number(this.keys.D?.isDown || this.keys.RIGHT?.isDown) - Number(this.keys.A?.isDown || this.keys.LEFT?.isDown)) + touch.x;
+            let dy = (Number(this.keys.S?.isDown || this.keys.DOWN?.isDown) - Number(this.keys.W?.isDown || this.keys.UP?.isDown)) + touch.y;
+            const length = Math.hypot(dx, dy);
+            if (length > 1) { dx /= length; dy /= length; }
+            const step = Math.min(delta / 1000, 0.05) * this.speed;
+            const nextX = Phaser.Math.Clamp(this.gridX + dx * step, 0, columns - 1);
+            const nextY = Phaser.Math.Clamp(this.gridY + dy * step, 0, rows - 1);
+            const collides = (x: number, y: number) => {
+              const tileX = Math.round(x); const tileY = Math.round(y);
+              return Math.abs(x - tileX) < 0.38 && Math.abs(y - tileY) < 0.38 && blockedTiles.has(`${tileX}:${tileY}`);
+            };
+            if (!collides(nextX, this.gridY)) this.gridX = nextX;
+            if (!collides(this.gridX, nextY)) this.gridY = nextY;
+            if (dx < -0.12) this.facing = "left";
+            else if (dx > 0.12) this.facing = "right";
+            else if (dy < -0.12) this.facing = "up";
+            else if (dy > 0.12) this.facing = "down";
+            const point = pointAt(this.gridX, this.gridY);
+            this.player.setPosition(point.x, point.y + (length > 0 ? Math.sin(_time / 75) * 2 : 0));
+            this.player.setTexture(`citizen-${this.facing}`);
+            this.player.setDepth(point.y + 15);
+            this.nameTag.setPosition(point.x, point.y - 42).setDepth(point.y + 18);
+            for (const actor of this.remoteActors.values()) {
+              const blend = Math.min(1, delta / 110);
+              actor.sprite.x = Phaser.Math.Linear(actor.sprite.x, actor.targetX, blend);
+              actor.sprite.y = Phaser.Math.Linear(actor.sprite.y, actor.targetY, blend);
+              actor.sprite.setDepth(actor.sprite.y + 15);
+              actor.label.setPosition(actor.sprite.x, actor.sprite.y - 42).setDepth(actor.sprite.y + 18);
+            }
+            this.publishClock += delta;
+            const moved = !this.lastPublished || Math.abs(this.gridX / Math.max(columns - 1, 1) - this.lastPublished.x) > 0.025 || Math.abs(this.gridY / Math.max(rows - 1, 1) - this.lastPublished.y) > 0.025 || this.facing !== this.lastPublished.direction;
+            if (this.publishClock >= 140 && moved) {
+              const position = { x: this.gridX / Math.max(columns - 1, 1), y: this.gridY / Math.max(rows - 1, 1), direction: this.facing };
+              this.lastPublished = position; this.publishClock = 0; publishPositionRef.current(position);
+            }
+            this.footstepClock += delta;
+          }
+        }
+
+        game = new Phaser.Game({
+          type: Phaser.AUTO,
+          parent: mountRef.current,
+          backgroundColor: "#a8bd91",
+          transparent: false,
+          antialias: true,
+          render: { pixelArt: false, roundPixels: true },
+          scale: { mode: Phaser.Scale.RESIZE, width: 1280, height: 720 },
+          scene: WorldScene,
+        });
+      } catch (cause) {
+        console.error("Phaser gagal dimuat", cause);
+        if (!disposed) setError("Dunia permainan belum dapat dimuat. Silakan muat ulang halaman.");
+      }
+    }
+
+    void startGame();
+    return () => {
+      disposed = true;
+      controlsRef.current = null;
+      if (game) game.destroy(true);
+      setEngineReady(false);
+    };
+  }, [props.districtName, props.plots, props.buildings, props.constructionPlotIds, props.claimedPlotId, props.characterName]);
+
+  useEffect(() => {
+    if (!props.userId) { setConnectionState("Masuk untuk multiplayer"); setOnlineCount(0); return; }
+
+    let disposed = false;
+    let channel: RealtimeChannel | null = null;
+    let supabaseClient: ReturnType<typeof createClient> | null = null;
+    const sessionKey = crypto.randomUUID();
+    const remotePlayers = new Map<string, RemotePlayer>();
+    let lastSend = 0;
+
+    const publishPosition = (position: LocalPosition) => {
+      const now = Date.now();
+      if (!channel || now - lastSend < 120) return;
+      lastSend = now;
+      void channel.send({ type: "broadcast", event: "position", payload: { key: sessionKey, x: position.x, y: position.y, direction: position.direction } });
+    };
+    publishPositionRef.current = publishPosition;
+
+    const syncRemotePlayers = () => {
+      if (!channel) return;
+      const presence = channel.presenceState<Record<string, unknown>>();
+      const connected = new Set(Object.keys(presence));
+      for (const key of remotePlayers.keys()) if (!connected.has(key)) remotePlayers.delete(key);
+      setOnlineCount(connected.size);
+      applyRemotePlayersRef.current([...remotePlayers.values()]);
+    };
+
+    async function connect() {
+      try {
+        supabaseClient = createClient();
+        const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
+        if (disposed) return;
+        if (authError || !user || user.id !== props.userId) { setConnectionState("Sesi perlu diperbarui"); return; }
+
+        channel = supabaseClient.channel(`district:${props.districtId}`, {
+          config: { private: true, presence: { key: sessionKey }, broadcast: { self: false } },
+        });
+        channel
+          .on("presence", { event: "sync" }, syncRemotePlayers)
+          .on("presence", { event: "join" }, syncRemotePlayers)
+          .on("presence", { event: "leave" }, syncRemotePlayers)
+          .on("broadcast", { event: "position" }, ({ payload }) => {
+            if (!payload || typeof payload !== "object") return;
+            const position = payload as Record<string, unknown>;
+            if (typeof position.key !== "string" || position.key === sessionKey) return;
+            if (!Object.keys(channel?.presenceState() ?? {}).includes(position.key)) return;
+            if (typeof position.x !== "number" || !Number.isFinite(position.x) || position.x < 0 || position.x > 1) return;
+            if (typeof position.y !== "number" || !Number.isFinite(position.y) || position.y < 0 || position.y > 1) return;
+            if (!["up", "down", "left", "right"].includes(String(position.direction))) return;
+            remotePlayers.set(position.key, { key: position.key, x: position.x, y: position.y, direction: String(position.direction) });
+            applyRemotePlayersRef.current([...remotePlayers.values()]);
+          })
+          .subscribe((status) => {
+            if (disposed) return;
+            if (status === "SUBSCRIBED") {
+              setConnectionState("Terhubung");
+              void channel?.track({ online: true });
+            } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+              setConnectionState("Menghubungkan ulang…");
+            } else {
+              setConnectionState("Menghubungkan…");
+            }
+          });
+      } catch (cause) {
+        console.error("Realtime dunia belum tersedia", cause);
+        if (!disposed) setConnectionState("Realtime perlu konfigurasi");
+      }
+    }
+
+    void connect();
+    return () => {
+      disposed = true;
+      publishPositionRef.current = () => undefined;
+      applyRemotePlayersRef.current = () => undefined;
+       if (channel && supabaseClient) void supabaseClient.removeChannel(channel);
+    };
+  }, [props.districtId, props.userId]);
+
+  const setJoystick = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - (rect.left + rect.width / 2)) / (rect.width * 0.36);
+    const y = (event.clientY - (rect.top + rect.height / 2)) / (rect.height * 0.36);
+    const length = Math.max(1, Math.hypot(x, y));
+    touchRef.current = { x: x / length, y: y / length };
+  };
+
+  return <div className="game-shell">
+    <div className="game-canvas" ref={mountRef} aria-label={`Dunia isometrik ${props.districtName}`} />
+    {!engineReady && !error && <div className="game-loading">Membangun dunia {props.districtName}…</div>}
+    {error && <div className="game-error" role="alert">{error}</div>}
+    <div className="game-hud">
+      <div className="game-hud-identity"><b>{props.characterName}</b><small>{props.professionName ?? "Warga"} · Lv. {props.level}</small></div>
+      <div className="game-hud-balance">🟡 {props.wgc === undefined ? "—" : new Intl.NumberFormat("id-ID").format(props.wgc)} WGC</div>
+      <div className="game-connection"><i /> {connectionState}{onlineCount > 0 ? ` · ${onlineCount}` : ""}</div>
+    </div>
+    <div className="game-title"><small>DUNIA MILIK WARGA</small><b>{props.districtName}</b></div>
+    <div className="game-tools">
+      <button type="button" aria-label="Perbesar dunia" onClick={() => controlsRef.current?.zoom(0.12)}>＋</button>
+      <button type="button" aria-label="Perkecil dunia" onClick={() => controlsRef.current?.zoom(-0.12)}>−</button>
+      <button type="button" aria-label="Buka menu permainan" onClick={() => controlsRef.current?.toggleMenu()}>☰</button>
+    </div>
+    <div className="desktop-game-help">WASD / ↑ ↓ ← → untuk berjalan · E untuk interaksi · Esc untuk menu</div>
+    <div className="mobile-game-controls">
+      <button className="virtual-joystick" type="button" aria-label="Joystick gerak" onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setJoystick(event); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) setJoystick(event); }} onPointerUp={() => { touchRef.current = { x: 0, y: 0 }; }} onPointerCancel={() => { touchRef.current = { x: 0, y: 0 }; }}><span>✥</span></button>
+      <button className="game-interact" type="button" onClick={() => controlsRef.current?.interact()}>E<br /><small>INTERAKSI</small></button>
+    </div>
+    {menuOpen && <div className="game-menu" role="dialog" aria-label="Menu permainan"><b>Menu dunia</b><p>{props.description}</p><p>{engineReady ? "Dunia siap dijelajahi." : "Menyiapkan dunia…"}</p><button type="button" onClick={() => setMenuOpen(false)}>Kembali bermain</button></div>}
+    {announcementOpen && <div className="game-menu game-announcement" role="dialog" aria-modal="true" aria-label="Papan pengumuman negara"><button className="game-dialog-close" type="button" aria-label="Tutup pengumuman" onClick={() => setAnnouncementOpen(false)}>×</button><small>PAPAN PENGUMUMAN NEGARA</small><b>{announcementRef.current?.title ?? "Belum ada pengumuman"}</b><p>{announcementRef.current?.body ?? "Pengumuman terbaru akan muncul di sini."}</p><button type="button" onClick={() => setAnnouncementOpen(false)}>Tutup</button></div>}
+  </div>;
+}

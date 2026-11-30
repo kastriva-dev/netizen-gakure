@@ -12,6 +12,7 @@
     "@supabase/ssr": "0.8.0",
     "@supabase/supabase-js": "2.87.1",
     "next": "16.4.6",
+    "phaser": "3.90.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
