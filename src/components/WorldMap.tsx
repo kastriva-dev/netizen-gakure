@@ -103,6 +103,23 @@ export function WorldMap({
             </defs>
             <rect width="1280" height="700" fill="url(#land)" />
             <rect width="1280" height="700" fill="url(#grass)" />
+            <g className="world-scenery" aria-hidden="true">
+              <path className="scenery-mountain-back" d="M-40 265 112 91l96 111 111-137 162 200v74H-40Z" />
+              <path className="scenery-mountain-front" d="m38 284 132-146 82 99 66-72 127 154v38H38Z" />
+              <path className="scenery-snow" d="m112 91 40 47 28-31 28 39 17 13-46-10-27 17-23-22-31 20-26 17Z" />
+              <path className="scenery-mountain-back" d="m1040 224 125-163 158 188v66h-283Z" />
+              <path className="scenery-mountain-front" d="m1080 261 91-116 96 117v43h-187Z" />
+              <path className="scenery-snow" d="m1165 61 40 47 25-22 32 40 27 29-52-17-27 23-24-29-35 12-35 26Z" />
+              <path className="scenery-river-bank" d="M-30 587c115-37 179 12 270 9s125-38 213-25 136 66 236 46 144-49 231-36 157 57 253 27 163-40 245-18v126H-30Z" />
+              <path className="scenery-river" d="M-30 598c115-37 179 12 270 9s125-38 213-25 136 66 236 46 144-49 231-36 157 57 253 27 163-40 245-18" />
+              <path className="scenery-river-glint" d="M18 601c89-23 143 15 219 14m432 20c91-26 137-44 211-30m254 3c52-18 91-24 139-17" />
+              <g className="scenery-tree" transform="translate(74 397)"><path d="M0 0 21-36 42 0H31l18 27H-7L11 0Z"/><path d="M17 27h8v18h-8z"/></g>
+              <g className="scenery-tree light" transform="translate(157 482) scale(.8)"><path d="M0 0 21-36 42 0H31l18 27H-7L11 0Z"/><path d="M17 27h8v18h-8z"/></g>
+              <g className="scenery-tree" transform="translate(1120 402)"><path d="M0 0 21-36 42 0H31l18 27H-7L11 0Z"/><path d="M17 27h8v18h-8z"/></g>
+              <g className="scenery-tree light" transform="translate(1191 469) scale(.82)"><path d="M0 0 21-36 42 0H31l18 27H-7L11 0Z"/><path d="M17 27h8v18h-8z"/></g>
+              <text x="82" y="326" className="scenery-label">PEGUNUNGAN GAKURE</text>
+              <text x="1050" y="341" className="scenery-label">PEGUNUNGAN GAKURE</text>
+            </g>
             <path d="M80 570 730 0M400 700 1120 60" className="world-road-edge" />
             <path d="M80 570 730 0M400 700 1120 60" className="world-road" />
             <path d="M80 570 730 0M400 700 1120 60" className="world-road-line" />
