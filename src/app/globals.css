@@ -49,3 +49,16 @@
 @media(max-width:760px){.world-app{padding:0 12px 104px}.world-header{height:68px;gap:8px}.world-brand{font-size:11px;letter-spacing:.5px}.world-brand small{font-size:7px}.brand-mark{width:32px;height:32px;border-radius:10px}.world-player{min-width:0;padding:5px 8px;border-radius:13px;gap:6px}.player-avatar{width:32px;height:32px;border-radius:10px}.world-player b{max-width:82px;overflow:hidden;font-size:11px;text-overflow:ellipsis;white-space:nowrap}.world-player small{font-size:9px}.world-currency{gap:4px}.world-currency span{padding:8px 7px;font-size:9px}.world-currency>a{max-width:112px;padding:8px;font-size:9px}.world-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px 0;overflow:visible}.world-stat{min-width:0;gap:6px;padding:8px 9px}.world-stat small{font-size:7px}.world-stat b{font-size:12px}.stat-icon{width:27px;height:27px;font-size:15px}.district-picker{min-width:0;margin-left:0}.district-picker select{width:100%;max-width:none;padding:8px;font-size:10px}.world-announcement{align-items:flex-start;flex-wrap:wrap;gap:5px 10px;padding:9px 11px}.world-announcement>span{font-size:8px}.world-announcement b{font-size:11px}.world-announcement p{flex-basis:100%;font-size:10px}.world-stage{min-height:calc(100svh - 270px);border-radius:17px}.world-location{top:12px;left:13px}.world-location h1{font-size:20px}.world-location small{font-size:7px}.world-location p{max-width:220px;font-size:9px}.world-svg{min-height:calc(100svh - 270px)}.map-legend{top:auto;right:auto;left:10px;bottom:74px;gap:7px;padding:7px 8px;font-size:8px}.map-tools{right:10px;top:auto;bottom:74px;transform:none;gap:5px}.map-tools button{width:35px;height:35px;border-radius:11px;font-size:18px}.plot-sheet{right:9px;bottom:9px;width:min(350px,calc(100% - 18px));max-height:68%;padding:15px;border-radius:19px}.sheet-heading h2{font-size:18px}.sheet-icon{width:42px;height:42px}.plot-facts{padding:12px;font-size:11px}.world-ticker{gap:7px;padding:10px 12px}.world-ticker b{font-size:10px}.world-ticker small{font-size:9px}.world-dock{bottom:8px;gap:1px;padding:5px;border-radius:17px}.world-dock a{min-width:59px;padding:7px 8px}.world-dock a span{font-size:19px}.world-dock a small{font-size:8px}}
 @media(max-width:450px){.world-player{display:none}.world-currency{margin-left:auto}}
 @media(max-width:390px){.world-brand{gap:5px;font-size:9px}.world-stat{min-width:98px}.world-dock a{min-width:54px;padding-inline:6px}}
+
+/* Small-screen layouts for the landing, citizen, and administration pages */
+@media(max-width:750px){
+  nav:not(.world-dock){height:auto;min-height:68px;padding:10px 0;gap:10px;flex-wrap:wrap}
+  .dash{grid-template-columns:minmax(0,1fr)}
+  .side{min-width:0;gap:4px}
+  .side a{flex:0 0 auto}
+  .content,.panel,.cards,.job{min-width:0}
+  .cards{grid-template-columns:minmax(0,1fr)}
+  .panel p,.job span{overflow-wrap:anywhere}
+  .action-form input:not([type=hidden]),.action-form select,.action-form textarea{width:100%;max-width:100%}
+  .action-form .btn{max-width:100%}
+}
