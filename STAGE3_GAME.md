@@ -25,7 +25,7 @@ P0 tidak membuat tabel atau migration. Scene menggunakan petak dan bangunan yang
 
 ## Aset dan audio
 
-Karakter, rumah, pohon, batu, jalan, sungai, dan pegunungan saat ini digambar secara prosedural sebagai placeholder orisinal Phaser Graphics. Tidak memakai aset franchise. Sprite sheet/atlas final dan audio berlisensi belum tersedia. Sprite bisa menggantikan generator di createCharacter; lingkungan dapat diganti melalui drawDecorations dan drawHouses. Audio belum dibuat.
+Karakter, rumah, pohon, batu, jalan, sungai, dan pegunungan saat ini digambar secara prosedural sebagai placeholder orisinal Phaser Graphics. Tidak memakai aset franchise. Sprite sheet/atlas final dan audio berlisensi belum tersedia. Sprite bisa menggantikan generator di createCharacter; lingkungan dapat diganti melalui drawDecorations dan drawHouses. Fondasi audio memakai noise sintetis low-pass sebagai ambience angin; suara hanya dimulai setelah tombol suara disentuh, dapat dimute, volumenya bisa diatur, dan AudioContext ditutup saat komponen dilepas. Suara burung, sungai, langkah, dan audio berlisensi belum tersedia.
 
 ## Cara menjalankan dan mengembangkan
 
@@ -33,11 +33,11 @@ Jalankan npm install, siapkan environment Supabase seperti pada README, lalu npm
 
 ## Status tahap ini
 
-- Selesai: audit arsitektur; branch fitur; interaksi papan pengumuman yang membaca data announcement halaman /map; Phaser browser-only; grid isometrik dari data Supabase; karakter placeholder; gerak empat arah; kamera mengikuti; kontrol zoom; collision bangunan/pohon/batu dan batas map; klik petak; aksi E; kontrol mobile; fondasi Presence/Broadcast per distrik; gerak remote berinterpolasi; dokumentasi.
+- Selesai: audit arsitektur; branch fitur; interaksi papan pengumuman yang membaca data announcement halaman /map; kontrol ambience sintetis dengan mute dan slider volume; Phaser browser-only; grid isometrik dari data Supabase; karakter placeholder; gerak empat arah; kamera mengikuti; kontrol zoom; collision bangunan/pohon/batu dan batas map; klik petak; aksi E; kontrol mobile; fondasi Presence/Broadcast per distrik; gerak remote berinterpolasi; dokumentasi.
 - Diverifikasi: npm run lint lulus; npm run build lulus; git diff --check lulus; halaman /map diuji pada desktop dan viewport 390×844; gerak panah, kamera, kontrol mobile, dan panel petak terlihat bekerja.
 - Belum diuji terpisah: setiap batas collision dan setiap breakpoint/browser. Tidak ada akun baru dibuat dan tidak ada transaksi dilakukan saat verifikasi.
 - Belum diuji: Realtime dua akun, RLS kanal privat, reconnect pada gangguan jaringan, serta sinkronisasi remote end-to-end. Akses project Supabase pengembangan belum tersedia di sesi ini; kebijakan database belum diterapkan. Identitas nama karakter remote masih memerlukan rancangan server-authoritative yang aman.
-- Belum dikerjakan: nama karakter remote terpercaya, interaksi profil pemain remote, aset sprite final, audio, optimasi FPS pada perangkat Android.
+- Belum dikerjakan: nama karakter remote terpercaya, interaksi profil pemain remote, aset sprite final, suara burung/sungai/langkah, optimasi FPS pada perangkat Android.
 - Database: tidak ada migration atau perubahan Supabase produksi.
 - Deploy: tidak didorong ke main dan tidak dideploy ke produksi. Perubahan berada di branch fitur sampai review tahap berikutnya.
 

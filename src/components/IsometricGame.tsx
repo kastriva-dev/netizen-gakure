@@ -11,6 +11,7 @@ type RemotePlayer = { key: string; x: number; y: number; direction: string };
 type LocalPosition = { x: number; y: number; direction: string };
 type GameControls = { zoom: (amount: number) => void; interact: () => void; toggleMenu: () => void; setRemotePlayers: (players: RemotePlayer[]) => void };
 type Announcement = { title: string; body: string } | null;
+type AmbientAudio = { context: AudioContext; gain: GainNode };
 
 type Props = {
   districtName: string;
@@ -40,8 +41,11 @@ export function IsometricGame(props: Props) {
   const publishPositionRef = useRef<(position: LocalPosition) => void>(() => undefined);
   const applyRemotePlayersRef = useRef<(players: RemotePlayer[]) => void>(() => undefined);
   const announcementRef = useRef(props.announcement);
+  const audioRef = useRef<AmbientAudio | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [announcementOpen, setAnnouncementOpen] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [volume, setVolume] = useState(0.35);
   const [engineReady, setEngineReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connectionState, setConnectionState] = useState("Eksplorasi pribadi");
@@ -49,6 +53,52 @@ export function IsometricGame(props: Props) {
 
   selectRef.current = props.onSelectPlot;
   announcementRef.current = props.announcement;
+
+  useEffect(() => () => {
+    const audio = audioRef.current;
+    audioRef.current = null;
+    if (audio) void audio.context.close();
+  }, []);
+
+  const toggleSound = async () => {
+    try {
+      let audio = audioRef.current;
+      if (!audio) {
+        const context = new AudioContext();
+        const noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+        const channel = noise.getChannelData(0);
+        for (let i = 0; i < channel.length; i++) channel[i] = (Math.random() * 2 - 1) * 0.22;
+        const source = context.createBufferSource();
+        source.buffer = noise;
+        source.loop = true;
+        const filter = context.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 380;
+        const gain = context.createGain();
+        gain.gain.value = volume * 0.11;
+        source.connect(filter).connect(gain).connect(context.destination);
+        source.start();
+        audio = { context, gain };
+        audioRef.current = audio;
+      }
+      if (soundEnabled) {
+        await audio.context.suspend();
+        setSoundEnabled(false);
+      } else {
+        audio.gain.gain.setTargetAtTime(volume * 0.11, audio.context.currentTime, 0.08);
+        await audio.context.resume();
+        setSoundEnabled(true);
+      }
+    } catch (cause) {
+      console.error("Audio dunia tidak dapat diaktifkan", cause);
+    }
+  };
+
+  const changeVolume = (value: number) => {
+    setVolume(value);
+    const audio = audioRef.current;
+    if (audio) audio.gain.gain.setTargetAtTime(value * 0.11, audio.context.currentTime, 0.08);
+  };
 
   useEffect(() => {
     let disposed = false;
@@ -482,8 +532,10 @@ export function IsometricGame(props: Props) {
     <div className="game-tools">
       <button type="button" aria-label="Perbesar dunia" onClick={() => controlsRef.current?.zoom(0.12)}>＋</button>
       <button type="button" aria-label="Perkecil dunia" onClick={() => controlsRef.current?.zoom(-0.12)}>−</button>
+      <button type="button" aria-label={soundEnabled ? "Matikan suara dunia" : "Aktifkan suara dunia"} aria-pressed={soundEnabled} onClick={() => void toggleSound()}>{soundEnabled ? "♫" : "♪"}</button>
       <button type="button" aria-label="Buka menu permainan" onClick={() => controlsRef.current?.toggleMenu()}>☰</button>
     </div>
+    {soundEnabled && <label className="game-volume"><span>Volume suasana</span><input aria-label="Volume suasana dunia" type="range" min="0" max="1" step="0.05" value={volume} onChange={(event) => changeVolume(Number(event.target.value))} /></label>}
     <div className="desktop-game-help">WASD / ↑ ↓ ← → untuk berjalan · E untuk interaksi · Esc untuk menu</div>
     <div className="mobile-game-controls">
       <button className="virtual-joystick" type="button" aria-label="Joystick gerak" onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setJoystick(event); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) setJoystick(event); }} onPointerUp={() => { touchRef.current = { x: 0, y: 0 }; }} onPointerCancel={() => { touchRef.current = { x: 0, y: 0 }; }}><span>✥</span></button>
