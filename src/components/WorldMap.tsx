@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ActionForm } from "@/components/ActionForm";
 import { IsometricGame } from "@/components/IsometricGame";
-import { claimStarterPlot, finishConstruction, helpConstruction, startConstruction } from "@/app/actions";
+import { claimStarterHome, finishConstruction, helpConstruction, startConstruction } from "@/app/actions";
 
 type District = { id: string; name: string; description: string };
 type Plot = { id: string; plot_code: string; grid_x: number; grid_y: number; owner_id: string | null; district_id: string };
@@ -50,6 +50,8 @@ export function WorldMap({
   const available = districtPlots.filter((plot) => !plot.owner_id).length;
   const plotBuilding = selectedPlot && buildings.find((item) => item.plot_id === selectedPlot.id);
   const plotConstruction = selectedPlot && constructions.find((item) => item.plot_id === selectedPlot.id && item.status === "building");
+  const ownsAnyBuilding = Boolean(profile && buildings.some((item) => item.owner_id === profile.id));
+  const hasStarterHome = Boolean(profile && claimedPlotId && buildings.some((item) => item.plot_id === claimedPlotId && item.owner_id === profile.id));
   const wgc = wallets.find((item) => item.currency === "WGC")?.balance;
   const gem = wallets.find((item) => item.currency === "GEM")?.balance;
 
@@ -108,9 +110,10 @@ export function WorldMap({
             <div className="plot-facts"><span>Pemilik</span><b>Belum diklaim</b><span>Zona</span><b>Permukiman warga</b><span>Petak</span><b>{selectedPlot.plot_code}</b></div>
             {!profile && <p className="sheet-note">Masuk atau daftar untuk memulai kehidupan di petak ini.</p>}
             {profile && claimedPlotId && <p className="sheet-note">Jatah lahan awal akunmu sudah digunakan.</p>}
-            {profile && !claimedPlotId && <ActionForm action={claimStarterPlot} button="Klaim lahan awal"><input type="hidden" name="plot" value={selectedPlot.id} /></ActionForm>}
+            {profile && !claimedPlotId && (ownsAnyBuilding ? <p className="sheet-note">Rumah pertamamu sudah tersedia di lahan milikmu.</p> : <><p className="sheet-note">Pilih lahan kosong ini dan dapatkan satu Rumah Warga gratis. Tidak memakai WGC atau GEM.</p><ActionForm action={claimStarterHome} button="Pilih lahan + rumah gratis"><input type="hidden" name="plot" value={selectedPlot.id} /></ActionForm></>)}
           </>}
-          {profile && selectedPlot.owner_id === profile.id && !plotBuilding && !plotConstruction && <div className="plot-build" id="build"><h3>Bangun di petakmu</h3><p>Pilih bangunan. Biaya dipotong aman dari dompet WGC.</p><ActionForm action={startConstruction} button="Mulai membangun"><input type="hidden" name="plot" value={selectedPlot.id} /><select name="building" defaultValue="" required aria-label="Jenis bangunan"><option value="" disabled>Pilih bangunan</option>{buildingTypes.filter((item) => item.cost_gem === 0).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.cost_wgc === 0 ? "Gratis" : formatNumber(item.cost_wgc) + " WGC"}</option>)}</select></ActionForm></div>}
+          {profile && selectedPlot.owner_id === profile.id && !plotBuilding && !plotConstruction && claimedPlotId === selectedPlot.id && !hasStarterHome && !ownsAnyBuilding && <div className="plot-build" id="build"><h3>Rumah pertamamu</h3><p>Satu rumah awal diberikan gratis untuk warga.</p><ActionForm action={claimStarterHome} button="Ambil rumah gratis"><input type="hidden" name="plot" value={selectedPlot.id} /></ActionForm></div>}
+          {profile && selectedPlot.owner_id === profile.id && !plotBuilding && !plotConstruction && (hasStarterHome || ownsAnyBuilding) && <div className="plot-build" id="build"><h3>Bangun di petakmu</h3><p>Pilih bangunan. Biaya dipotong aman dari dompet WGC.</p><ActionForm action={startConstruction} button="Mulai membangun"><input type="hidden" name="plot" value={selectedPlot.id} /><select name="building" defaultValue="" required aria-label="Jenis bangunan"><option value="" disabled>Pilih bangunan</option>{buildingTypes.filter((item) => item.cost_gem === 0).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.cost_wgc === 0 ? "Gratis" : formatNumber(item.cost_wgc) + " WGC"}</option>)}</select></ActionForm></div>}
         </aside>}
       </section>
 

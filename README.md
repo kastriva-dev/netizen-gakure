@@ -50,3 +50,6 @@ Tes end-to-end auth, RLS, transaksi, klaim bersamaan, dan admin memerlukan proje
 
 ## Deployment Vercel
 Tambahkan NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, dan NEXT_PUBLIC_SITE_URL pada Environment Variables Vercel. Konfigurasi URL Auth untuk domain deploy.
+
+## Rumah awal gratis
+Setiap warga memiliki satu jatah Rumah Warga gratis. Warga baru memilih petak kosong melalui /map; petak dan rumah diberikan dalam satu transaksi tanpa memotong WGC atau GEM. Warga lama yang sudah memiliki petak awal mendapat rumah di petak tersebut jika belum memiliki bangunan. Migrasi 20261201090000_starter_home_entitlement.sql sudah diterapkan pada project Supabase production gumneifxsxzupwveisxt.
