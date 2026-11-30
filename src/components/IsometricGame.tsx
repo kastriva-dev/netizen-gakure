@@ -168,6 +168,7 @@ export function IsometricGame(props: Props) {
           private speed = 3.1;
           private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; targetX: number; targetY: number; direction: string }>();
           private publishClock = 0;
+          private walkClock = 0;
           private lastPublished: LocalPosition | null = null;
 
           constructor() { super("netizen-world"); }
@@ -318,22 +319,50 @@ export function IsometricGame(props: Props) {
             const shadow = this.add.ellipse(0, 17, 26, 10, 0x253628, 0.28).setDepth(0);
             const start = pointAt(this.gridX, this.gridY);
             shadow.setPosition(start.x, start.y + 11);
-            const palette: Record<string, number> = { down: 0x1e5544, up: 0x345740, left: 0x285a4c, right: 0x285a4c };
-            for (const [direction, color] of Object.entries(palette)) {
-              const g = this.make.graphics({ x: 0, y: 0 }, false);
-              g.fillStyle(0x26332e, 0.18); g.fillEllipse(16, 43, 24, 8);
-              g.fillStyle(0xd6ad55, 1); g.fillRoundedRect(7, 23, 7, 17, 3); g.fillRoundedRect(18, 23, 7, 17, 3);
-              g.fillStyle(color, 1); g.fillRoundedRect(5, 15, 22, 19, 7);
-              g.fillStyle(0xd8a77f, 1); g.fillCircle(16, 11, 9);
-              g.fillStyle(0x302a28, 1); g.fillEllipse(16, 6, 19, 10);
-              g.fillTriangle(7, 7, 12, 0, 15, 9); g.fillTriangle(14, 6, 22, 0, 26, 10);
-              if (direction === "down") { g.fillStyle(0x26332e, 1); g.fillCircle(12, 12, 1); g.fillCircle(20, 12, 1); }
-              if (direction === "left") { g.fillStyle(0x26332e, 1); g.fillCircle(10, 12, 1); }
-              if (direction === "right") { g.fillStyle(0x26332e, 1); g.fillCircle(22, 12, 1); }
-              g.generateTexture(`citizen-${direction}`, 32, 48); g.destroy();
+            const directions = ["down", "up", "left", "right"] as const;
+            for (const direction of directions) {
+              for (let frame = 0; frame < 3; frame++) {
+                const g = this.make.graphics({ x: 0, y: 0 }, false);
+                const stride = frame === 1 ? -2 : frame === 2 ? 2 : 0;
+                const leftLegX = 14 + stride;
+                const rightLegX = 25 - stride;
+
+                g.fillStyle(0x26332e, 0.16); g.fillEllipse(20, 51, 23, 6);
+                g.fillStyle(0x34443d, 1);
+                g.fillRoundedRect(leftLegX - 3, 35, 7, 13, 3);
+                g.fillRoundedRect(rightLegX - 3, 35, 7, 13, 3);
+                g.fillStyle(0x40382e, 1);
+                g.fillRoundedRect(leftLegX - 4, 46, 9, 5, 2);
+                g.fillRoundedRect(rightLegX - 4, 46, 9, 5, 2);
+
+                g.fillStyle(0x15513a, 1);
+                g.fillRoundedRect(7, 23, 8, 14, 4);
+                g.fillRoundedRect(25, 23, 8, 14, 4);
+                g.fillStyle(0x1c6247, 1); g.fillRoundedRect(10, 20, 20, 19, 6);
+                g.fillStyle(0xd6ad55, 1); g.fillRoundedRect(18, 23, 4, 15, 2);
+                g.fillTriangle(20, 26, 23, 29, 20, 32); g.fillTriangle(20, 26, 17, 29, 20, 32);
+                g.fillStyle(0xf4f0e5, 1); g.fillRoundedRect(15, 21, 10, 3, 1);
+
+                g.fillStyle(0x302a28, 1); g.fillEllipse(20, 14, 23, 23);
+                g.fillStyle(0xd8a77f, 1); g.fillRoundedRect(11, 8, 18, 21, 7);
+                g.fillStyle(0x302a28, 1);
+                g.fillEllipse(20, 9, 22, 11);
+                g.fillTriangle(9, 9, 14, 2, 19, 11);
+                g.fillTriangle(17, 9, 24, 2, 31, 12);
+                if (direction !== "up") {
+                  g.fillStyle(0x6d4937, 1);
+                  if (direction === "down") { g.fillCircle(16, 18, 1.5); g.fillCircle(24, 18, 1.5); }
+                  else g.fillCircle(direction === "right" ? 24 : 16, 18, 1.5);
+                } else {
+                  g.fillStyle(0x183f32, 1); g.fillRoundedRect(13, 17, 14, 8, 4);
+                  g.fillStyle(0xd6ad55, 1); g.fillRect(18, 27, 4, 7);
+                }
+                g.generateTexture(`citizen-${direction}-${frame}`, 40, 56);
+                g.destroy();
+              }
             }
-            this.player = this.add.image(start.x, start.y, "citizen-down").setOrigin(0.5, 0.82).setDepth(start.y + 15);
-            this.nameTag = this.add.text(start.x, start.y - 42, props.characterName, { fontFamily: "Arial", fontSize: "12px", color: "#fff9e9", backgroundColor: "#174c36", padding: { x: 7, y: 4 }, fontStyle: "bold" }).setOrigin(0.5, 1).setDepth(start.y + 18);
+            this.player = this.add.image(start.x, start.y, "citizen-down-0").setOrigin(0.5, 0.86).setDepth(start.y + 15);
+            this.nameTag = this.add.text(start.x, start.y - 48, props.characterName, { fontFamily: "Arial", fontSize: "12px", color: "#fff9e9", backgroundColor: "#174c36", padding: { x: 7, y: 4 }, fontStyle: "bold" }).setOrigin(0.5, 1).setDepth(start.y + 18);
           }
 
           private setRemotePlayers(players: RemotePlayer[]) {
@@ -347,13 +376,13 @@ export function IsometricGame(props: Props) {
               const y = Phaser.Math.Clamp(player.y, 0, 1) * (rows - 1);
               const point = pointAt(x, y);
               if (!actor) {
-                const sprite = this.add.image(point.x, point.y, `citizen-${player.direction}`).setOrigin(0.5, 0.82);
+                const sprite = this.add.image(point.x, point.y, `citizen-${player.direction}-0`).setOrigin(0.5, 0.86);
                 const label = this.add.text(point.x, point.y - 42, "Warga online", { fontFamily: "Arial", fontSize: "10px", color: "#fff9e9", backgroundColor: "#536d68", padding: { x: 6, y: 3 } }).setOrigin(0.5, 1);
                 actor = { sprite, label, targetX: point.x, targetY: point.y, direction: player.direction };
                 this.remoteActors.set(player.key, actor);
               }
               actor.targetX = point.x; actor.targetY = point.y; actor.direction = player.direction;
-              actor.sprite.setTexture(`citizen-${player.direction}`);
+              actor.sprite.setTexture(`citizen-${player.direction}-0`);
             }
           }
 
@@ -392,16 +421,19 @@ export function IsometricGame(props: Props) {
             else if (dy < -0.12) this.facing = "up";
             else if (dy > 0.12) this.facing = "down";
             const point = pointAt(this.gridX, this.gridY);
+            const walking = length > 0.12;
+            if (walking) this.walkClock += delta;
+            const walkFrame = walking ? 1 + (Math.floor(this.walkClock / 170) % 2) : 0;
             this.player.setPosition(point.x, point.y + (length > 0 ? Math.sin(_time / 75) * 2 : 0));
-            this.player.setTexture(`citizen-${this.facing}`);
+            this.player.setTexture(`citizen-${this.facing}-${walkFrame}`);
             this.player.setDepth(point.y + 15);
-            this.nameTag.setPosition(point.x, point.y - 42).setDepth(point.y + 18);
+            this.nameTag.setPosition(point.x, point.y - 48).setDepth(point.y + 18);
             for (const actor of this.remoteActors.values()) {
               const blend = Math.min(1, delta / 110);
               actor.sprite.x = Phaser.Math.Linear(actor.sprite.x, actor.targetX, blend);
               actor.sprite.y = Phaser.Math.Linear(actor.sprite.y, actor.targetY, blend);
               actor.sprite.setDepth(actor.sprite.y + 15);
-              actor.label.setPosition(actor.sprite.x, actor.sprite.y - 42).setDepth(actor.sprite.y + 18);
+              actor.label.setPosition(actor.sprite.x, actor.sprite.y - 48).setDepth(actor.sprite.y + 18);
             }
             this.publishClock += delta;
             const moved = !this.lastPublished || Math.abs(this.gridX / Math.max(columns - 1, 1) - this.lastPublished.x) > 0.025 || Math.abs(this.gridY / Math.max(rows - 1, 1) - this.lastPublished.y) > 0.025 || this.facing !== this.lastPublished.direction;
