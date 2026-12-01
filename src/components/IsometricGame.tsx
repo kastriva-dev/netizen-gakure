@@ -7,7 +7,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 type Plot = { id: string; plot_code: string; grid_x: number; grid_y: number; owner_id: string | null; district_id: string };
 type Building = { plot_id: string; owner_id: string };
 type TouchVector = { x: number; y: number };
-type RemotePlayer = { key: string; x: number; y: number; direction: string };
+type RemotePlayer = { key: string; x: number; y: number; direction: string; name: string };
 type LocalPosition = { x: number; y: number; direction: string };
 type GameControls = { zoom: (amount: number) => void; interact: () => void; toggleMenu: () => void; setRemotePlayers: (players: RemotePlayer[]) => void };
 type Announcement = { title: string; body: string } | null;
@@ -525,11 +525,12 @@ export function IsometricGame(props: Props) {
               const point = pointAt(x, y);
               if (!actor) {
                 const sprite = this.add.image(point.x, point.y, `citizen-${player.direction}-0`).setOrigin(0.5, 0.86);
-                const label = this.add.text(point.x, point.y - 42, "Warga online", { fontFamily: "Arial", fontSize: "10px", color: "#fff9e9", backgroundColor: "#536d68", padding: { x: 6, y: 3 } }).setOrigin(0.5, 1);
+                const label = this.add.text(point.x, point.y - 42, player.name, { fontFamily: "Arial", fontSize: "10px", color: "#fff9e9", backgroundColor: "#536d68", padding: { x: 6, y: 3 } }).setOrigin(0.5, 1);
                 actor = { sprite, label, bubble: null, targetX: point.x, targetY: point.y, direction: player.direction };
                 this.remoteActors.set(player.key, actor);
               }
               actor.targetX = point.x; actor.targetY = point.y; actor.direction = player.direction;
+              actor.label.setText(player.name);
               actor.sprite.setTexture(`citizen-${player.direction}-0`);
             }
           }
@@ -651,6 +652,13 @@ export function IsometricGame(props: Props) {
     let lastSend = 0;
     let lastEmote = 0;
 
+    const presenceName = (key: string) => {
+      const entries = channel?.presenceState<Record<string, unknown>>()[key];
+      if (!Array.isArray(entries)) return "Warga online";
+      const name = entries.find((entry) => entry && typeof entry === "object" && typeof (entry as Record<string, unknown>).name === "string") as Record<string, unknown> | undefined;
+      return typeof name?.name === "string" ? name.name.trim().slice(0, 24) || "Warga online" : "Warga online";
+    };
+
     const publishPosition = (position: LocalPosition) => {
       const now = Date.now();
       if (!channel || now - lastSend < 120) return;
@@ -672,7 +680,7 @@ export function IsometricGame(props: Props) {
       const connected = new Set(Object.keys(presence));
       for (const key of remotePlayers.keys()) if (!connected.has(key)) remotePlayers.delete(key);
       setOnlineCount(connected.size);
-      applyRemotePlayersRef.current([...remotePlayers.values()]);
+      applyRemotePlayersRef.current([...remotePlayers.values()].map((player) => ({ ...player, name: presenceName(player.key) })));
     };
 
     async function connect() {
@@ -697,8 +705,8 @@ export function IsometricGame(props: Props) {
             if (typeof position.x !== "number" || !Number.isFinite(position.x) || position.x < 0 || position.x > 1) return;
             if (typeof position.y !== "number" || !Number.isFinite(position.y) || position.y < 0 || position.y > 1) return;
             if (!["up", "down", "left", "right"].includes(String(position.direction))) return;
-            remotePlayers.set(position.key, { key: position.key, x: position.x, y: position.y, direction: String(position.direction) });
-            applyRemotePlayersRef.current([...remotePlayers.values()]);
+            remotePlayers.set(position.key, { key: position.key, x: position.x, y: position.y, direction: String(position.direction), name: presenceName(position.key) });
+            applyRemotePlayersRef.current([...remotePlayers.values()].map((player) => ({ ...player, name: presenceName(player.key) })));
           })
           .on("broadcast", { event: "emote" }, ({ payload }) => {
             if (!payload || typeof payload !== "object") return;
@@ -711,7 +719,7 @@ export function IsometricGame(props: Props) {
             if (disposed) return;
             if (status === "SUBSCRIBED") {
               setConnectionState("Terhubung");
-              void channel?.track({ online: true });
+              void channel?.track({ online: true, name: props.characterName.slice(0, 24) });
             } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
               setConnectionState("Menghubungkan ulang…");
             } else {
