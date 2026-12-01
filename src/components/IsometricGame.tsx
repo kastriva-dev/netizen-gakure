@@ -13,7 +13,7 @@ type LocalPosition = { x: number; y: number; direction: string; moving: boolean 
 type CitizenInfo = { key: string; name: string; moving: boolean };
 type GameControls = { zoom: (amount: number) => void; interact: () => void; toggleMenu: () => void; setRemotePlayers: (players: RemotePlayer[]) => void };
 type Announcement = { title: string; body: string } | null;
-type AmbientAudio = { context: AudioContext; master: GainNode; river: GainNode; birdTimer: number | null };
+type AmbientAudio = { context: AudioContext; master: GainNode; river: GainNode; rain: GainNode; birdTimer: number | null };
 
 type Props = {
   districtName: string;
@@ -88,6 +88,12 @@ export function IsometricGame(props: Props) {
   }, []);
   const worldClock = getWorldClock(worldTime);
 
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.rain.gain.setTargetAtTime(worldClock.weather === "HUJAN" ? 0.055 : 0.0001, audio.context.currentTime, 0.8);
+  }, [worldClock.weather]);
+
   useEffect(() => () => {
     const audio = audioRef.current;
     audioRef.current = null;
@@ -101,18 +107,20 @@ export function IsometricGame(props: Props) {
     if (audio.birdTimer !== null) window.clearTimeout(audio.birdTimer);
     audio.birdTimer = window.setTimeout(() => {
       if (audio.context.state !== "running") return;
-      const now = audio.context.currentTime;
-      const bird = audio.context.createOscillator();
-      const envelope = audio.context.createGain();
-      bird.type = "sine";
-      bird.frequency.setValueAtTime(1800 + Math.random() * 450, now);
-      bird.frequency.exponentialRampToValueAtTime(1250 + Math.random() * 300, now + 0.14);
-      envelope.gain.setValueAtTime(0.0001, now);
-      envelope.gain.exponentialRampToValueAtTime(0.12, now + 0.035);
-      envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
-      bird.connect(envelope).connect(audio.master);
-      bird.start(now);
-      bird.stop(now + 0.36);
+      if (getWorldClock(Date.now()).weather !== "HUJAN") {
+        const now = audio.context.currentTime;
+        const bird = audio.context.createOscillator();
+        const envelope = audio.context.createGain();
+        bird.type = "sine";
+        bird.frequency.setValueAtTime(1800 + Math.random() * 450, now);
+        bird.frequency.exponentialRampToValueAtTime(1250 + Math.random() * 300, now + 0.14);
+        envelope.gain.setValueAtTime(0.0001, now);
+        envelope.gain.exponentialRampToValueAtTime(0.12, now + 0.035);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+        bird.connect(envelope).connect(audio.master);
+        bird.start(now);
+        bird.stop(now + 0.36);
+      }
       audio.birdTimer = null;
       scheduleBirdCall(audio);
     }, 4200 + Math.random() * 3800);
@@ -178,7 +186,8 @@ export function IsometricGame(props: Props) {
         };
         makeNoise(380, "lowpass", 0.11);
         const river = makeNoise(680, "bandpass", riverProximityRef.current * 0.18);
-        audio = { context, master, river, birdTimer: null };
+        const rain = makeNoise(1900, "highpass", worldClock.weather === "HUJAN" ? 0.055 : 0.0001);
+        audio = { context, master, river, rain, birdTimer: null };
         audioRef.current = audio;
       }
       if (soundEnabled) {
