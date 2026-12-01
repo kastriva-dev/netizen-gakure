@@ -278,6 +278,7 @@ export function IsometricGame(props: Props) {
           private moon!: Phaser.GameObjects.Arc;
           private nightOverlay!: Phaser.GameObjects.Rectangle;
           private lastSkyUpdate = 0;
+          private localBubble: Phaser.GameObjects.Text | null = null;
           private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bubble: Phaser.GameObjects.Text | null; targetX: number; targetY: number; direction: string }>();
           private publishClock = 0;
           private walkClock = 0;
@@ -534,6 +535,21 @@ export function IsometricGame(props: Props) {
           }
 
           private interactNearby() {
+            const playerPoint = pointAt(this.gridX, this.gridY);
+            let nearestPlayer: { key: string; distance: number } | null = null;
+            for (const [key, actor] of this.remoteActors) {
+              const distance = Math.hypot(actor.sprite.x - playerPoint.x, actor.sprite.y - playerPoint.y);
+              if (!nearestPlayer || distance < nearestPlayer.distance) nearestPlayer = { key, distance };
+            }
+            if (nearestPlayer && nearestPlayer.distance < TILE_W * 1.45) {
+              playUiToneRef.current();
+              publishEmoteRef.current("👋");
+              this.localBubble?.destroy();
+              this.localBubble = this.add.text(playerPoint.x, playerPoint.y - 66, "👋", { fontSize: "22px", backgroundColor: "#fff9e9", padding: { x: 7, y: 4 } }).setOrigin(0.5, 1).setDepth(playerPoint.y + 25);
+              const bubble = this.localBubble;
+              this.time.delayedCall(1500, () => { if (this.localBubble === bubble) { bubble.destroy(); this.localBubble = null; } });
+              return;
+            }
             let nearest: Plot | undefined;
             let nearestDistance = Number.POSITIVE_INFINITY;
             for (const plot of props.plots) {
@@ -577,6 +593,7 @@ export function IsometricGame(props: Props) {
             this.player.setTexture(`citizen-${this.facing}-${walkFrame}`);
             this.player.setDepth(point.y + 15);
             this.nameTag.setPosition(point.x, point.y - 48).setDepth(point.y + 18);
+            this.localBubble?.setPosition(point.x, point.y - 66).setDepth(point.y + 25);
             for (const actor of this.remoteActors.values()) {
               const blend = Math.min(1, delta / 110);
               actor.sprite.x = Phaser.Math.Linear(actor.sprite.x, actor.targetX, blend);
@@ -743,7 +760,7 @@ export function IsometricGame(props: Props) {
       <button type="button" aria-label="Buka menu permainan" onClick={() => controlsRef.current?.toggleMenu()}>☰</button>
     </div>
     {soundEnabled && <label className="game-volume"><span>Volume suasana</span><input aria-label="Volume suasana dunia" type="range" min="0" max="1" step="0.05" value={volume} onChange={(event) => changeVolume(Number(event.target.value))} /></label>}
-    <div className="desktop-game-help">WASD / ↑ ↓ ← → untuk berjalan · E untuk interaksi · Esc untuk menu</div>
+    <div className="desktop-game-help">WASD / ↑ ↓ ← → untuk berjalan · E untuk menyapa warga atau berinteraksi · Esc untuk menu</div>
     <div className="mobile-game-controls">
       <button className="virtual-joystick" type="button" aria-label="Joystick gerak" onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setJoystick(event); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) setJoystick(event); }} onPointerUp={() => { touchRef.current = { x: 0, y: 0 }; }} onPointerCancel={() => { touchRef.current = { x: 0, y: 0 }; }}><span>✥</span></button>
       <button className="game-interact" type="button" onClick={() => controlsRef.current?.interact()}>E<br /><small>INTERAKSI</small></button>
