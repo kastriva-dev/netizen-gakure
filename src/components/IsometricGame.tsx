@@ -32,6 +32,17 @@ type Props = {
 
 const TILE_W = 92;
 const TILE_H = 46;
+const WORLD_DAY_MS = 24 * 60 * 1000;
+
+function getWorldClock(now: number | null) {
+  if (now === null) return { period: "WAKTU DUNIA", time: "--:--" };
+  const dayProgress = (now % WORLD_DAY_MS) / WORLD_DAY_MS;
+  const totalMinutes = Math.floor(dayProgress * 24 * 60);
+  const hour = Math.floor(totalMinutes / 60);
+  const minute = totalMinutes % 60;
+  const period = hour < 5 ? "MALAM" : hour < 7 ? "FAJAR" : hour < 17 ? "SIANG" : hour < 19 ? "SENJA" : "MALAM";
+  return { period, time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}` };
+}
 
 export function IsometricGame(props: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -54,12 +65,20 @@ export function IsometricGame(props: Props) {
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [volume, setVolume] = useState(0.35);
   const [engineReady, setEngineReady] = useState(false);
+  const [worldTime, setWorldTime] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [connectionState, setConnectionState] = useState("Eksplorasi pribadi");
   const [onlineCount, setOnlineCount] = useState(0);
 
   selectRef.current = props.onSelectPlot;
   announcementRef.current = props.announcement;
+
+  useEffect(() => {
+    setWorldTime(Date.now());
+    const timer = window.setInterval(() => setWorldTime(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const worldClock = getWorldClock(worldTime);
 
   useEffect(() => () => {
     const audio = audioRef.current;
@@ -254,6 +273,11 @@ export function IsometricGame(props: Props) {
           private facing = "down";
           private footstepClock = 0;
           private speed = 3.1;
+          private sunGlow!: Phaser.GameObjects.Arc;
+          private sun!: Phaser.GameObjects.Arc;
+          private moon!: Phaser.GameObjects.Arc;
+          private nightOverlay!: Phaser.GameObjects.Rectangle;
+          private lastSkyUpdate = 0;
           private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bubble: Phaser.GameObjects.Text | null; targetX: number; targetY: number; direction: string }>();
           private publishClock = 0;
           private walkClock = 0;
@@ -265,6 +289,9 @@ export function IsometricGame(props: Props) {
             const background = this.add.graphics();
             background.fillGradientStyle(0x9fbd94, 0x9fbd94, 0xe2dfbe, 0xe2dfbe, 1);
             background.fillRect(0, 0, worldWidth, worldHeight);
+            this.sunGlow = this.add.circle(0, 0, 32, 0xf2d887, 0.2).setDepth(3);
+            this.sun = this.add.circle(0, 0, 18, 0xffedb0, 1).setDepth(4);
+            this.moon = this.add.circle(0, 0, 13, 0xf4f0dc, 1).setDepth(4);
             this.drawLand();
             this.drawRiver();
             this.drawRoad();
@@ -272,6 +299,11 @@ export function IsometricGame(props: Props) {
             this.drawHouses();
             if (boardTile) this.drawAnnouncementBoard(pointAt(boardTile.x, boardTile.y));
             this.createCharacter();
+            this.nightOverlay = this.add.rectangle(0, 0, worldWidth, worldHeight, 0x17243c, 1)
+              .setOrigin(0)
+              .setDepth(worldHeight + 100)
+              .setBlendMode(Phaser.BlendModes.MULTIPLY);
+            this.updateTimeOfDay(Date.now());
             applyRemotePlayersRef.current = (players) => this.setRemotePlayers(players);
             applyRemoteEmoteRef.current = (key, emote) => {
               const actor = this.remoteActors.get(key);
@@ -319,6 +351,25 @@ export function IsometricGame(props: Props) {
             graphics.beginPath(); graphics.moveTo(a.x - 26, a.y + 14); graphics.lineTo(bend.x, bend.y + 22); graphics.lineTo(b.x + 46, b.y - 8); graphics.strokePath();
             graphics.lineStyle(2, 0xd0e1cc, 0.55);
             graphics.beginPath(); graphics.moveTo(a.x - 18, a.y + 8); graphics.lineTo(bend.x, bend.y + 16); graphics.lineTo(b.x + 38, b.y - 14); graphics.strokePath();
+          }
+
+          private updateTimeOfDay(now: number) {
+            if (now - this.lastSkyUpdate < 5000) return;
+            this.lastSkyUpdate = now;
+            const progress = (now % WORLD_DAY_MS) / WORLD_DAY_MS;
+            const hour = progress * 24;
+            const daylight = Math.max(0, Math.sin(((hour - 5) / 14) * Math.PI));
+            const night = 0.38 * (1 - daylight);
+            const sunProgress = Phaser.Math.Clamp((hour - 5) / 14, 0, 1);
+            const sunX = worldWidth * (0.08 + sunProgress * 0.84);
+            const sunY = 145 - Math.sin(sunProgress * Math.PI) * 105;
+            const moonProgress = (progress + 0.5) % 1;
+            const moonX = worldWidth * (0.08 + moonProgress * 0.84);
+            const moonY = 145 - Math.sin(moonProgress * Math.PI) * 105;
+            this.sunGlow.setPosition(sunX, sunY).setAlpha(0.08 + daylight * 0.18).setVisible(daylight > 0.04);
+            this.sun.setPosition(sunX, sunY).setAlpha(daylight).setVisible(daylight > 0.04);
+            this.moon.setPosition(moonX, moonY).setAlpha(night / 0.38).setVisible(night > 0.18);
+            this.nightOverlay.setAlpha(night);
           }
 
           private drawRoad() {
@@ -496,6 +547,7 @@ export function IsometricGame(props: Props) {
           }
 
           update(_time: number, delta: number) {
+            this.updateTimeOfDay(Date.now());
             const active = document.activeElement;
             if (active instanceof HTMLElement && (active.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName))) return;
             const touch = touchRef.current;
@@ -683,7 +735,7 @@ export function IsometricGame(props: Props) {
       <div className="game-hud-balance">🟡 {props.wgc === undefined ? "—" : new Intl.NumberFormat("id-ID").format(props.wgc)} WGC</div>
       <div className="game-connection"><i /> {connectionState}{onlineCount > 0 ? ` · ${onlineCount}` : ""}</div>
     </div>
-    <div className="game-title"><small>DUNIA MILIK WARGA</small><b>{props.districtName}</b></div>
+    <div className="game-title"><small>DUNIA MILIK WARGA</small><b>{props.districtName}</b><span className="game-clock">{worldClock.period} · {worldClock.time}</span></div>
     <div className="game-tools">
       <button type="button" aria-label="Perbesar dunia" onClick={() => controlsRef.current?.zoom(0.12)}>＋</button>
       <button type="button" aria-label="Perkecil dunia" onClick={() => controlsRef.current?.zoom(-0.12)}>−</button>
