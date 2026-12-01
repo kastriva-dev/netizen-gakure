@@ -35,13 +35,15 @@ const TILE_H = 46;
 const WORLD_DAY_MS = 24 * 60 * 1000;
 
 function getWorldClock(now: number | null) {
-  if (now === null) return { period: "WAKTU DUNIA", time: "--:--" };
+  if (now === null) return { period: "WAKTU DUNIA", time: "--:--", weather: "CUACA" };
   const dayProgress = (now % WORLD_DAY_MS) / WORLD_DAY_MS;
   const totalMinutes = Math.floor(dayProgress * 24 * 60);
   const hour = Math.floor(totalMinutes / 60);
   const minute = totalMinutes % 60;
   const period = hour < 5 ? "MALAM" : hour < 7 ? "FAJAR" : hour < 17 ? "SIANG" : hour < 19 ? "SENJA" : "MALAM";
-  return { period, time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}` };
+  const weatherCycle = Math.floor(now / WORLD_DAY_MS) % 4;
+  const weather = ["CERAH", "BERAWAN", "HUJAN", "BERAWAN"][weatherCycle];
+  return { period, time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`, weather };
 }
 
 export function IsometricGame(props: Props) {
@@ -278,6 +280,7 @@ export function IsometricGame(props: Props) {
           private moon!: Phaser.GameObjects.Arc;
           private nightOverlay!: Phaser.GameObjects.Rectangle;
           private lastSkyUpdate = 0;
+          private rainDrops: Phaser.GameObjects.Line[] = [];
           private localBubble: Phaser.GameObjects.Text | null = null;
           private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bubble: Phaser.GameObjects.Text | null; targetX: number; targetY: number; direction: string }>();
           private publishClock = 0;
@@ -304,6 +307,16 @@ export function IsometricGame(props: Props) {
               .setOrigin(0)
               .setDepth(worldHeight + 100)
               .setBlendMode(Phaser.BlendModes.MULTIPLY);
+            this.rainDrops = Array.from({ length: 42 }, () => this.add.line(
+              Math.random() * worldWidth,
+              Math.random() * worldHeight,
+              0,
+              0,
+              -5,
+              15,
+              0xe6f1ef,
+              0.34,
+            ).setOrigin(0, 0).setDepth(worldHeight + 110).setVisible(false));
             this.updateTimeOfDay(Date.now());
             applyRemotePlayersRef.current = (players) => this.setRemotePlayers(players);
             applyRemoteEmoteRef.current = (key, emote) => {
@@ -361,6 +374,8 @@ export function IsometricGame(props: Props) {
             const hour = progress * 24;
             const daylight = Math.max(0, Math.sin(((hour - 5) / 14) * Math.PI));
             const night = 0.38 * (1 - daylight);
+            const cloudy = Math.floor(now / WORLD_DAY_MS) % 4;
+            const weatherDim = cloudy === 1 || cloudy === 3 ? 0.08 : cloudy === 2 ? 0.16 : 0;
             const sunProgress = Phaser.Math.Clamp((hour - 5) / 14, 0, 1);
             const sunX = worldWidth * (0.08 + sunProgress * 0.84);
             const sunY = 145 - Math.sin(sunProgress * Math.PI) * 105;
@@ -370,7 +385,18 @@ export function IsometricGame(props: Props) {
             this.sunGlow.setPosition(sunX, sunY).setAlpha(0.08 + daylight * 0.18).setVisible(daylight > 0.04);
             this.sun.setPosition(sunX, sunY).setAlpha(daylight).setVisible(daylight > 0.04);
             this.moon.setPosition(moonX, moonY).setAlpha(night / 0.38).setVisible(night > 0.18);
-            this.nightOverlay.setAlpha(night);
+            this.nightOverlay.setAlpha(Math.min(0.54, night + weatherDim));
+          }
+
+          private updateWeather(now: number, delta: number) {
+            const raining = Math.floor(now / WORLD_DAY_MS) % 4 === 2;
+            for (const drop of this.rainDrops) {
+              if (drop.visible !== raining) drop.setVisible(raining);
+              if (!raining) continue;
+              const nextY = drop.y + delta * 0.62;
+              if (nextY > worldHeight) drop.setPosition(Math.random() * worldWidth, -18);
+              else drop.setPosition(drop.x - delta * 0.12, nextY);
+            }
           }
 
           private drawRoad() {
@@ -564,7 +590,9 @@ export function IsometricGame(props: Props) {
           }
 
           update(_time: number, delta: number) {
-            this.updateTimeOfDay(Date.now());
+            const now = Date.now();
+            this.updateTimeOfDay(now);
+            this.updateWeather(now, delta);
             const active = document.activeElement;
             if (active instanceof HTMLElement && (active.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName))) return;
             const touch = touchRef.current;
@@ -760,7 +788,7 @@ export function IsometricGame(props: Props) {
       <div className="game-hud-balance">🟡 {props.wgc === undefined ? "—" : new Intl.NumberFormat("id-ID").format(props.wgc)} WGC</div>
       <div className="game-connection"><i /> {connectionState}{onlineCount > 0 ? ` · ${onlineCount}` : ""}</div>
     </div>
-    <div className="game-title"><small>DUNIA MILIK WARGA</small><b>{props.districtName}</b><span className="game-clock">{worldClock.period} · {worldClock.time}</span></div>
+    <div className="game-title"><small>DUNIA MILIK WARGA</small><b>{props.districtName}</b><span className="game-clock">{worldClock.weather} · {worldClock.period} · {worldClock.time}</span></div>
     <div className="game-tools">
       <button type="button" aria-label="Perbesar dunia" onClick={() => controlsRef.current?.zoom(0.12)}>＋</button>
       <button type="button" aria-label="Perkecil dunia" onClick={() => controlsRef.current?.zoom(-0.12)}>−</button>
