@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
@@ -869,7 +870,15 @@ export function IsometricGame(props: Props) {
       <p>{citizenInfo.moving ? "Sedang berjalan" : "Sedang berhenti"} · Terhubung sekarang</p>
       <button type="button" onClick={() => { publishEmoteRef.current("👋"); setCitizenInfo(null); }}>Sapa warga 👋</button>
     </div>}
-    {menuOpen && <div className="game-menu" role="dialog" aria-label="Menu permainan"><b>Menu dunia</b><p>{props.description}</p><p>{engineReady ? "Dunia siap dijelajahi." : "Menyiapkan dunia…"}</p><button type="button" onClick={() => setMenuOpen(false)}>Kembali bermain</button></div>}
+    {menuOpen && <div className="game-menu" role="dialog" aria-label="Menu permainan">
+      <b>Menu dunia</b>
+      <p>{props.description}</p>
+      <p>{engineReady ? "Dunia siap dijelajahi." : "Menyiapkan dunia…"}</p>
+      <div className="game-menu-actions">
+        <Link href={props.userId ? "/dashboard" : "/login"}>{props.userId ? "Dashboard warga" : "Masuk sebagai warga"}</Link>
+        <button type="button" onClick={() => setMenuOpen(false)}>Kembali bermain</button>
+      </div>
+    </div>}
     {announcementOpen && <div className="game-menu game-announcement" role="dialog" aria-modal="true" aria-label="Papan pengumuman negara"><button className="game-dialog-close" type="button" aria-label="Tutup pengumuman" onClick={() => setAnnouncementOpen(false)}>×</button><small>PAPAN PENGUMUMAN NEGARA</small><b>{announcementRef.current?.title ?? "Belum ada pengumuman"}</b><p>{announcementRef.current?.body ?? "Pengumuman terbaru akan muncul di sini."}</p><button type="button" onClick={() => setAnnouncementOpen(false)}>Tutup</button></div>}
   </div>;
 }
