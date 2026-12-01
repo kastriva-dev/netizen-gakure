@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/client";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 type Plot = { id: string; plot_code: string; grid_x: number; grid_y: number; owner_id: string | null; district_id: string };
-type Building = { plot_id: string; owner_id: string };
+type Building = { plot_id: string; building_type_id: string; owner_id: string };
+type BuildingType = { id: string; slug: string; name: string };
 type TouchVector = { x: number; y: number };
 type RemotePlayer = { key: string; x: number; y: number; direction: string; moving: boolean; name: string };
 type LocalPosition = { x: number; y: number; direction: string; moving: boolean };
@@ -21,6 +22,7 @@ type Props = {
   userId: string | null;
   plots: Plot[];
   buildings: Building[];
+  buildingTypes: BuildingType[];
   constructionPlotIds: string[];
   claimedPlotId: string | null;
   characterName: string;
@@ -235,6 +237,7 @@ export function IsometricGame(props: Props) {
         const worldWidth = (columns + rows) * TILE_W / 2 + 152;
         const worldHeight = (columns + rows) * TILE_H / 2 + 210;
         const plotsById = new Map(props.plots.map((plot) => [plot.id, plot]));
+        const buildingTypesById = new Map(props.buildingTypes.map((type) => [type.id, type]));
         const plotsByTile = new Map(props.plots.map((plot) => [`${plot.grid_x - minX}:${plot.grid_y - minY}`, plot]));
         const buildingsByTile = new Map<string, Building>();
         for (const building of props.buildings) {
@@ -474,13 +477,25 @@ export function IsometricGame(props: Props) {
               const point = pointAt(plot.grid_x - minX, plot.grid_y - minY);
               if (building) {
               const house = this.add.graphics({ x: point.x, y: point.y - 17 });
-              house.fillStyle(0x624b37, 0.2); house.fillEllipse(0, 29, 54, 18);
-              house.fillStyle(building.owner_id === plot.owner_id ? 0xd6ad55 : 0xa95e45, 1);
-              house.fillPoints([{ x: 0, y: -28 }, { x: 27, y: -8 }, { x: 0, y: 6 }, { x: -27, y: -8 }], true);
-              house.fillStyle(0xf2e6c7, 1); house.fillRect(-20, -8, 40, 27);
-              house.fillStyle(0xd4c5a0, 1); house.fillPoints([{ x: 20, y: -8 }, { x: 28, y: -13 }, { x: 28, y: 13 }, { x: 20, y: 19 }], true);
-              house.fillStyle(0x785b3f, 1); house.fillRect(-5, 2, 10, 17);
-              house.fillStyle(0x739697, 1); house.fillRect(-15, -2, 7, 7); house.fillRect(8, -2, 7, 7);
+              const buildingType = buildingTypesById.get(building.building_type_id);
+              if (buildingType?.slug === "taman-lentera") {
+                house.fillStyle(0x624b37, 0.2); house.fillEllipse(0, 29, 54, 18);
+                house.fillStyle(0x6f8b60, 1); house.fillEllipse(0, 15, 48, 24);
+                house.fillStyle(0x9b8866, 1); house.fillRect(-22, 10, 44, 5);
+                house.fillStyle(0x624b37, 1); house.fillRect(-3, -19, 6, 29);
+                house.fillStyle(0xd6ad55, 1); house.fillRoundedRect(-8, -31, 16, 13, 4);
+                house.fillStyle(0xffe8a3, 1); house.fillCircle(0, -25, 3);
+                house.fillStyle(0xe68b70, 1); house.fillCircle(-15, 8, 3); house.fillCircle(15, 8, 3);
+                house.fillStyle(0xf4e4a3, 1); house.fillCircle(-10, 19, 3); house.fillCircle(11, 19, 3);
+              } else {
+                house.fillStyle(0x624b37, 0.2); house.fillEllipse(0, 29, 54, 18);
+                house.fillStyle(building.owner_id === plot.owner_id ? 0xd6ad55 : 0xa95e45, 1);
+                house.fillPoints([{ x: 0, y: -28 }, { x: 27, y: -8 }, { x: 0, y: 6 }, { x: -27, y: -8 }], true);
+                house.fillStyle(0xf2e6c7, 1); house.fillRect(-20, -8, 40, 27);
+                house.fillStyle(0xd4c5a0, 1); house.fillPoints([{ x: 20, y: -8 }, { x: 28, y: -13 }, { x: 28, y: 13 }, { x: 20, y: 19 }], true);
+                house.fillStyle(0x785b3f, 1); house.fillRect(-5, 2, 10, 17);
+                house.fillStyle(0x739697, 1); house.fillRect(-15, -2, 7, 7); house.fillRect(8, -2, 7, 7);
+              }
               house.setDepth(point.y + 8);
               }
               if (underConstruction) {

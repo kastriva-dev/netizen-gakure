@@ -89,6 +89,7 @@ export function WorldMap({
             description={district?.description ?? "Jelajahi dunia Netizen Gakure."}
             plots={districtPlots}
             buildings={buildings}
+            buildingTypes={buildingTypes}
             constructionPlotIds={activeConstructionPlotIds}
             claimedPlotId={claimedPlotId}
             characterName={profile?.character_name ?? "Penjelajah"}
