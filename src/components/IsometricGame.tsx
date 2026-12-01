@@ -36,6 +36,7 @@ type Props = {
 
 const TILE_W = 92;
 const TILE_H = 46;
+const MAP_EDGE = 3;
 const WORLD_DAY_MS = 24 * 60 * 1000;
 
 function getWorldClock(now: number | null) {
@@ -240,19 +241,25 @@ export function IsometricGame(props: Props) {
         const minY = Math.min(...props.plots.map((plot) => plot.grid_y));
         const maxX = Math.max(...props.plots.map((plot) => plot.grid_x));
         const maxY = Math.max(...props.plots.map((plot) => plot.grid_y));
-        const columns = maxX - minX + 1;
-        const rows = maxY - minY + 1;
+        const plotColumns = maxX - minX + 1;
+        const plotRows = maxY - minY + 1;
+        // The database still owns only real lots. This edge is public scenery and
+        // walkable city space, so it can never be selected or claimed.
+        const columns = plotColumns + MAP_EDGE * 2;
+        const rows = plotRows + MAP_EDGE * 2;
         const offsetX = rows * TILE_W / 2 + 76;
         const offsetY = 116;
         const worldWidth = (columns + rows) * TILE_W / 2 + 152;
         const worldHeight = (columns + rows) * TILE_H / 2 + 210;
         const plotsById = new Map(props.plots.map((plot) => [plot.id, plot]));
         const buildingTypesById = new Map(props.buildingTypes.map((type) => [type.id, type]));
-        const plotsByTile = new Map(props.plots.map((plot) => [`${plot.grid_x - minX}:${plot.grid_y - minY}`, plot]));
+        const plotX = (plot: Plot) => plot.grid_x - minX + MAP_EDGE;
+        const plotY = (plot: Plot) => plot.grid_y - minY + MAP_EDGE;
+        const plotsByTile = new Map(props.plots.map((plot) => [`${plotX(plot)}:${plotY(plot)}`, plot]));
         const buildingsByTile = new Map<string, Building>();
         for (const building of props.buildings) {
           const plot = plotsById.get(building.plot_id);
-          if (plot) buildingsByTile.set(`${plot.grid_x - minX}:${plot.grid_y - minY}`, building);
+          if (plot) buildingsByTile.set(`${plotX(plot)}:${plotY(plot)}`, building);
         }
         const constructionSet = new Set(props.constructionPlotIds);
         const pointAt = (x: number, y: number) => ({
@@ -261,19 +268,19 @@ export function IsometricGame(props: Props) {
         });
         const blockedTiles = new Set(buildingsByTile.keys());
         let spawn = props.claimedPlotId ? props.plots.find((plot) => plot.id === props.claimedPlotId) : undefined;
-        if (props.claimedPlotId && (!spawn || buildingsByTile.has(`${spawn.grid_x - minX}:${spawn.grid_y - minY}`))) {
-          spawn = props.plots.find((plot) => !buildingsByTile.has(`${plot.grid_x - minX}:${plot.grid_y - minY}`));
+        if (props.claimedPlotId && (!spawn || buildingsByTile.has(`${plotX(spawn)}:${plotY(spawn)}`))) {
+          spawn = props.plots.find((plot) => !buildingsByTile.has(`${plotX(plot)}:${plotY(plot)}`));
         }
-        const initialX = spawn ? spawn.grid_x - minX : (columns - 1) / 2;
-        const initialY = spawn ? spawn.grid_y - minY : (rows - 1) / 2;
+        const initialX = spawn ? plotX(spawn) : MAP_EDGE + (plotColumns - 1) / 2;
+        const initialY = spawn ? plotY(spawn) : MAP_EDGE + (plotRows - 1) / 2;
         const trees = [
           [1, 1], [columns - 2, 1], [1, rows - 2], [columns - 2, rows - 2],
           [Math.floor(columns * 0.72), Math.floor(rows * 0.25)],
           [Math.floor(columns * 0.25), Math.floor(rows * 0.72)],
-        ].filter(([x, y]) => x >= 0 && y >= 0 && x < columns && y < rows && !buildingsByTile.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y));
+        ].filter(([x, y]) => x >= 0 && y >= 0 && x < columns && y < rows && !plotsByTile.has(`${x}:${y}`) && !buildingsByTile.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y));
         for (const [x, y] of trees) blockedTiles.add(`${x}:${y}`);
         const rocks = [[3, 2], [columns - 3, rows - 3], [Math.floor(columns / 2), rows - 2]]
-          .filter(([x, y]) => x >= 0 && y >= 0 && x < columns && y < rows && !buildingsByTile.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y));
+          .filter(([x, y]) => x >= 0 && y >= 0 && x < columns && y < rows && !plotsByTile.has(`${x}:${y}`) && !buildingsByTile.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y));
         for (const [x, y] of rocks) blockedTiles.add(`${x}:${y}`);
         const boardTile = Array.from(plotsByTile.keys(), (key) => {
           const [x, y] = key.split(":").map(Number);
@@ -314,6 +321,7 @@ export function IsometricGame(props: Props) {
             this.sunGlow = this.add.circle(0, 0, 32, 0xf2d887, 0.2).setDepth(3);
             this.sun = this.add.circle(0, 0, 18, 0xffedb0, 1).setDepth(4);
             this.moon = this.add.circle(0, 0, 13, 0xf4f0dc, 1).setDepth(4);
+            this.drawExpandedGround();
             this.drawLand();
             this.drawRiver();
             this.drawRoad();
@@ -394,7 +402,13 @@ export function IsometricGame(props: Props) {
 
           private drawRiver() {
             const graphics = this.add.graphics().setDepth(2);
-            const river = [[columns * 0.72, -0.25], [columns * 0.66, rows * 0.2], [columns * 0.57, rows * 0.47], [columns * 0.63, rows * 0.72], [columns * 0.5, rows + 0.35]].map(([x, y]) => pointAt(x, y));
+            const river = [
+              [MAP_EDGE + plotColumns * 0.88, -0.3],
+              [MAP_EDGE + plotColumns * 0.82, MAP_EDGE + plotRows * 0.12],
+              [MAP_EDGE + plotColumns * 0.67, MAP_EDGE + plotRows * 0.48],
+              [MAP_EDGE + plotColumns * 0.72, MAP_EDGE + plotRows * 0.78],
+              [MAP_EDGE + plotColumns * 0.56, rows + 0.3],
+            ].map(([x, y]) => pointAt(x, y));
             const stroke = (width: number, color: number, alpha: number, points = river) => {
               graphics.lineStyle(width, color, alpha);
               graphics.beginPath(); graphics.moveTo(points[0].x, points[0].y);
@@ -447,10 +461,13 @@ export function IsometricGame(props: Props) {
 
           private drawRoad() {
             const graphics = this.add.graphics().setDepth(worldHeight / 2 + 1);
+            const centerX = MAP_EDGE + plotColumns / 2;
+            const northY = MAP_EDGE + plotRows * 0.22;
+            const southY = MAP_EDGE + plotRows * 0.72;
             const routes = [
-              [[columns * 0.45, -0.15], [columns * 0.48, rows * 0.25], [columns * 0.44, rows * 0.55], [columns * 0.51, rows + 0.15]],
-              [[-0.1, rows * 0.42], [columns * 0.28, rows * 0.39], [columns * 0.62, rows * 0.44], [columns + 0.1, rows * 0.4]],
-              [[-0.1, rows * 0.78], [columns * 0.3, rows * 0.74], [columns * 0.68, rows * 0.79], [columns + 0.1, rows * 0.74]],
+              [[centerX - 0.7, -0.2], [centerX - 0.1, MAP_EDGE + plotRows * 0.18], [centerX + 0.2, MAP_EDGE + plotRows * 0.48], [centerX + 0.85, rows + 0.2]],
+              [[-0.2, northY + 0.25], [MAP_EDGE + plotColumns * 0.28, northY - 0.08], [MAP_EDGE + plotColumns * 0.62, northY + 0.14], [columns + 0.2, northY - 0.05]],
+              [[-0.2, southY + 0.15], [MAP_EDGE + plotColumns * 0.3, southY - 0.1], [MAP_EDGE + plotColumns * 0.68, southY + 0.12], [columns + 0.2, southY - 0.08]],
             ].map((route) => route.map(([x, y]) => pointAt(x, y)));
             for (const route of routes) {
               const stroke = (width: number, color: number, alpha: number) => {
@@ -465,10 +482,32 @@ export function IsometricGame(props: Props) {
             }
           }
 
+          private drawExpandedGround() {
+            for (let y = 0; y < rows; y++) {
+              for (let x = 0; x < columns; x++) {
+                if (plotsByTile.has(`${x}:${y}`)) continue;
+                const point = pointAt(x, y);
+                const tile = this.add.graphics({ x: point.x, y: point.y });
+                const variation = (x * 17 + y * 29) % 4;
+                const greens = [0xb8c9a2, 0xb3c49c, 0xbacba5, 0xb0c199];
+                tile.fillStyle(greens[variation], 1);
+                tile.lineStyle(1, 0x91a381, 0.52);
+                tile.beginPath(); tile.moveTo(0, -TILE_H / 2); tile.lineTo(TILE_W / 2, 0); tile.lineTo(0, TILE_H / 2); tile.lineTo(-TILE_W / 2, 0); tile.closePath(); tile.fillPath(); tile.strokePath();
+                // Small grass marks give the public verge texture without implying a claimable lot.
+                if ((x * 7 + y * 11) % 5 === 0) {
+                  tile.lineStyle(1, 0x788e69, 0.28);
+                  tile.lineBetween(-5, 1, -3, -3);
+                  tile.lineBetween(1, 2, 3, -2);
+                }
+                tile.setDepth(point.y - 3);
+              }
+            }
+          }
+
           private drawLand() {
             const ordered = [...props.plots].sort((a, b) => (a.grid_x + a.grid_y) - (b.grid_x + b.grid_y));
             for (const plot of ordered) {
-              const x = plot.grid_x - minX; const y = plot.grid_y - minY; const point = pointAt(x, y);
+              const x = plotX(plot); const y = plotY(plot); const point = pointAt(x, y);
               const tile = this.add.graphics({ x: point.x, y: point.y });
               const owned = Boolean(plot.owner_id);
               const color = owned ? 0xb9cc9f : ((x + y) % 2 === 0 ? 0xc8d6ae : 0xc1d0a5);
@@ -514,10 +553,10 @@ export function IsometricGame(props: Props) {
 
           private drawHouses() {
             for (const plot of props.plots) {
-              const building = buildingsByTile.get(`${plot.grid_x - minX}:${plot.grid_y - minY}`);
+              const building = buildingsByTile.get(`${plotX(plot)}:${plotY(plot)}`);
               const underConstruction = constructionSet.has(plot.id);
               if (!building && !underConstruction) continue;
-              const point = pointAt(plot.grid_x - minX, plot.grid_y - minY);
+              const point = pointAt(plotX(plot), plotY(plot));
               if (building) {
               const house = this.add.graphics({ x: point.x, y: point.y - 17 });
               const buildingType = buildingTypesById.get(building.building_type_id);
@@ -648,7 +687,7 @@ export function IsometricGame(props: Props) {
             let nearest: Plot | undefined;
             let nearestDistance = Number.POSITIVE_INFINITY;
             for (const plot of props.plots) {
-              const x = plot.grid_x - minX; const y = plot.grid_y - minY;
+              const x = plotX(plot); const y = plotY(plot);
               const distance = Math.hypot(x - this.gridX, y - this.gridY);
               if (distance < nearestDistance) { nearest = plot; nearestDistance = distance; }
             }
@@ -685,7 +724,8 @@ export function IsometricGame(props: Props) {
             const walking = length > 0.12;
             if (walking) this.walkClock += delta;
             const walkFrame = walking ? 1 + (Math.floor(this.walkClock / 170) % 2) : 0;
-            const riverCenterX = columns * (0.72 - 0.22 * (this.gridY / Math.max(rows, 1)) + Math.sin((this.gridY / Math.max(rows, 1)) * Math.PI) * 0.05);
+            const progress = Phaser.Math.Clamp((this.gridY - MAP_EDGE) / Math.max(plotRows, 1), 0, 1);
+            const riverCenterX = MAP_EDGE + plotColumns * (0.88 - 0.32 * progress + Math.sin(progress * Math.PI) * 0.04);
             setRiverMixRef.current(1 - Math.min(1, Math.abs(this.gridX - riverCenterX) / 1.4));
             this.player.setPosition(point.x, point.y + (length > 0 ? Math.sin(_time / 75) * 2 : 0));
             this.player.setTexture(`citizen-${this.facing}-${walkFrame}`);
