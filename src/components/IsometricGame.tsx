@@ -9,6 +9,7 @@ type Building = { plot_id: string; owner_id: string };
 type TouchVector = { x: number; y: number };
 type RemotePlayer = { key: string; x: number; y: number; direction: string; moving: boolean; name: string };
 type LocalPosition = { x: number; y: number; direction: string; moving: boolean };
+type CitizenInfo = { key: string; name: string; moving: boolean };
 type GameControls = { zoom: (amount: number) => void; interact: () => void; toggleMenu: () => void; setRemotePlayers: (players: RemotePlayer[]) => void };
 type Announcement = { title: string; body: string } | null;
 type AmbientAudio = { context: AudioContext; master: GainNode; river: GainNode; birdTimer: number | null };
@@ -51,6 +52,7 @@ export function IsometricGame(props: Props) {
   const touchRef = useRef<TouchVector>({ x: 0, y: 0 });
   const controlsRef = useRef<GameControls | null>(null);
   const selectRef = useRef(props.onSelectPlot);
+  const selectCitizenRef = useRef<(citizen: CitizenInfo) => void>(() => undefined);
   const publishPositionRef = useRef<(position: LocalPosition) => void>(() => undefined);
   const publishEmoteRef = useRef<(emote: string) => void>(() => undefined);
   const applyRemoteEmoteRef = useRef<(key: string, emote: string) => void>(() => undefined);
@@ -71,8 +73,10 @@ export function IsometricGame(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [connectionState, setConnectionState] = useState("Eksplorasi pribadi");
   const [onlineCount, setOnlineCount] = useState(0);
+  const [citizenInfo, setCitizenInfo] = useState<CitizenInfo | null>(null);
 
   selectRef.current = props.onSelectPlot;
+  selectCitizenRef.current = setCitizenInfo;
   announcementRef.current = props.announcement;
 
   useEffect(() => {
@@ -282,7 +286,7 @@ export function IsometricGame(props: Props) {
           private lastSkyUpdate = 0;
           private rainDrops: Phaser.GameObjects.Line[] = [];
           private localBubble: Phaser.GameObjects.Text | null = null;
-          private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bubble: Phaser.GameObjects.Text | null; targetX: number; targetY: number; direction: string; moving: boolean; walkClock: number }>();
+          private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bubble: Phaser.GameObjects.Text | null; targetX: number; targetY: number; direction: string; moving: boolean; walkClock: number; name: string }>();
           private publishClock = 0;
           private walkClock = 0;
           private lastPublished: LocalPosition | null = null;
@@ -335,6 +339,13 @@ export function IsometricGame(props: Props) {
             this.keys = this.input.keyboard?.addKeys("W,A,S,D,UP,DOWN,LEFT,RIGHT,E,ESC", false) as Record<string, { isDown: boolean }> ?? {};
             this.input.on("pointerdown", (pointer: { x: number; y: number }) => {
               const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+              for (const [key, actor] of this.remoteActors) {
+                if (Math.abs(worldPoint.x - actor.sprite.x) < 25 && worldPoint.y >= actor.sprite.y - 60 && worldPoint.y <= actor.sprite.y + 6) {
+                  selectCitizenRef.current({ key, name: actor.name, moving: actor.moving });
+                  playUiToneRef.current();
+                  return;
+                }
+              }
               const xIso = (worldPoint.x - offsetX) / (TILE_W / 2);
               const yIso = (worldPoint.y - offsetY) / (TILE_H / 2);
               const x = Math.round((xIso + yIso) / 2);
@@ -552,10 +563,10 @@ export function IsometricGame(props: Props) {
               if (!actor) {
                 const sprite = this.add.image(point.x, point.y, `citizen-${player.direction}-0`).setOrigin(0.5, 0.86);
                 const label = this.add.text(point.x, point.y - 42, player.name, { fontFamily: "Arial", fontSize: "10px", color: "#fff9e9", backgroundColor: "#536d68", padding: { x: 6, y: 3 } }).setOrigin(0.5, 1);
-                actor = { sprite, label, bubble: null, targetX: point.x, targetY: point.y, direction: player.direction, moving: false, walkClock: 0 };
+                actor = { sprite, label, bubble: null, targetX: point.x, targetY: point.y, direction: player.direction, moving: false, walkClock: 0, name: player.name };
                 this.remoteActors.set(player.key, actor);
               }
-              actor.targetX = point.x; actor.targetY = point.y; actor.direction = player.direction; actor.moving = player.moving;
+              actor.targetX = point.x; actor.targetY = point.y; actor.direction = player.direction; actor.moving = player.moving; actor.name = player.name;
               actor.label.setText(player.name);
             }
           }
@@ -806,6 +817,13 @@ export function IsometricGame(props: Props) {
       <button className="game-interact" type="button" onClick={() => controlsRef.current?.interact()}>E<br /><small>INTERAKSI</small></button>
     </div>
     {props.userId && <div className="game-emotes" aria-label="Sapa warga di sekitar">{["👋", "❤️", "🎉", "🌱"].map((emote) => <button key={emote} type="button" aria-label={`Kirim emote ${emote}`} title={`Kirim ${emote}`} onClick={() => publishEmoteRef.current(emote)}>{emote}</button>)}</div>}
+    {citizenInfo && <div className="game-menu game-citizen" role="dialog" aria-modal="true" aria-label={`Informasi warga ${citizenInfo.name}`}>
+      <button className="game-dialog-close" type="button" aria-label="Tutup informasi warga" onClick={() => setCitizenInfo(null)}>×</button>
+      <small>WARGA DI SEKITARMU</small>
+      <b>{citizenInfo.name}</b>
+      <p>{citizenInfo.moving ? "Sedang berjalan" : "Sedang berhenti"} · Terhubung sekarang</p>
+      <button type="button" onClick={() => { publishEmoteRef.current("👋"); setCitizenInfo(null); }}>Sapa warga 👋</button>
+    </div>}
     {menuOpen && <div className="game-menu" role="dialog" aria-label="Menu permainan"><b>Menu dunia</b><p>{props.description}</p><p>{engineReady ? "Dunia siap dijelajahi." : "Menyiapkan dunia…"}</p><button type="button" onClick={() => setMenuOpen(false)}>Kembali bermain</button></div>}
     {announcementOpen && <div className="game-menu game-announcement" role="dialog" aria-modal="true" aria-label="Papan pengumuman negara"><button className="game-dialog-close" type="button" aria-label="Tutup pengumuman" onClick={() => setAnnouncementOpen(false)}>×</button><small>PAPAN PENGUMUMAN NEGARA</small><b>{announcementRef.current?.title ?? "Belum ada pengumuman"}</b><p>{announcementRef.current?.body ?? "Pengumuman terbaru akan muncul di sini."}</p><button type="button" onClick={() => setAnnouncementOpen(false)}>Tutup</button></div>}
   </div>;

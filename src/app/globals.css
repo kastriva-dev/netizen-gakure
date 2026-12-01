@@ -31,6 +31,7 @@
 .game-interact{width:68px;height:68px;border:1px solid #e6d6ad;border-radius:50%;background:#d6ad55;color:#332911;font-weight:900;box-shadow:0 4px 12px #2c251b40}
 .game-interact small{font-size:7px;letter-spacing:.5px}
 .game-menu{position:absolute;z-index:6;top:50%;left:50%;width:min(360px,calc(100% - 32px));padding:22px;border:1px solid #e7ddc2;border-radius:18px;background:#fff9ecf2;box-shadow:0 14px 40px #3d3b2e38;transform:translate(-50%,-50%)}
+.game-citizen>small{display:block;margin-bottom:7px;color:#55745c;font-size:9px;font-weight:800;letter-spacing:1px}
 .game-menu b{font:600 21px Georgia,serif}.game-menu p{font-size:12px;line-height:1.6;color:#66705d}.game-menu button{padding:10px 14px;border:0;border-radius:9px;background:#d6ad55;color:#332911;font-weight:700;cursor:pointer}
 .world-viewport{position:absolute;inset:0}
 .home-register{display:inline-block;margin-left:18px;color:var(--green);font-size:13px;font-weight:700}
