@@ -78,6 +78,7 @@ export function IsometricGame(props: Props) {
   const [connectionState, setConnectionState] = useState("Eksplorasi pribadi");
   const [onlineCount, setOnlineCount] = useState(0);
   const [citizenInfo, setCitizenInfo] = useState<CitizenInfo | null>(null);
+  const [inVehicle, setInVehicle] = useState(false);
 
   selectRef.current = props.onSelectPlot;
   selectCitizenRef.current = setCitizenInfo;
@@ -232,6 +233,7 @@ export function IsometricGame(props: Props) {
 
     async function startGame() {
       if (!mountRef.current || props.plots.length === 0) return;
+      setInVehicle(false);
 
       try {
         const phaserModule = await import("phaser");
@@ -266,6 +268,19 @@ export function IsometricGame(props: Props) {
           x: offsetX + (x - y) * TILE_W / 2,
           y: offsetY + (x + y) * TILE_H / 2,
         });
+        const distanceToRoad = (gridX: number, gridY: number) => {
+          const point = pointAt(gridX, gridY);
+          let nearest = Number.POSITIVE_INFINITY;
+          for (const route of roadRoutes) {
+            for (let index = 0; index < route.length - 1; index++) {
+              const from = route[index]; const to = route[index + 1];
+              const dx = to.x - from.x; const dy = to.y - from.y;
+              const ratio = Phaser.Math.Clamp(((point.x - from.x) * dx + (point.y - from.y) * dy) / (dx * dx + dy * dy), 0, 1);
+              nearest = Math.min(nearest, Math.hypot(point.x - (from.x + dx * ratio), point.y - (from.y + dy * ratio)));
+            }
+          }
+          return nearest;
+        };
         const blockedTiles = new Set(buildingsByTile.keys());
         let spawn = props.claimedPlotId ? props.plots.find((plot) => plot.id === props.claimedPlotId) : undefined;
         if (props.claimedPlotId && (!spawn || buildingsByTile.has(`${plotX(spawn)}:${plotY(spawn)}`))) {
@@ -289,6 +304,15 @@ export function IsometricGame(props: Props) {
           .filter(({ x, y }) => !blockedTiles.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y))
           .sort((a, b) => Math.hypot(a.x - columns / 2, a.y - rows / 2) - Math.hypot(b.x - columns / 2, b.y - rows / 2))[0];
         if (boardTile) blockedTiles.add(`${boardTile.x}:${boardTile.y}`);
+        const centerX = MAP_EDGE + plotColumns / 2;
+        const northY = MAP_EDGE + plotRows * 0.22;
+        const southY = MAP_EDGE + plotRows * 0.72;
+        const roadRoutes = [
+          [[centerX - 0.7, -0.2], [centerX - 0.1, MAP_EDGE + plotRows * 0.18], [centerX + 0.2, MAP_EDGE + plotRows * 0.48], [centerX + 0.85, rows + 0.2]],
+          [[-0.2, northY + 0.25], [MAP_EDGE + plotColumns * 0.28, northY - 0.08], [MAP_EDGE + plotColumns * 0.62, northY + 0.14], [columns + 0.2, northY - 0.05]],
+          [[-0.2, southY + 0.15], [MAP_EDGE + plotColumns * 0.3, southY - 0.1], [MAP_EDGE + plotColumns * 0.68, southY + 0.12], [columns + 0.2, southY - 0.08]],
+        ].map((route) => route.map(([x, y]) => pointAt(x, y)));
+        type TrafficCar = { sprite: Phaser.GameObjects.Container; route: { x: number; y: number }[]; segmentLengths: number[]; routeLength: number; distance: number; speed: number; direction: 1 | -1 };
 
         class WorldScene extends Phaser.Scene {
           private player!: Phaser.GameObjects.Image;
@@ -311,6 +335,8 @@ export function IsometricGame(props: Props) {
           private publishClock = 0;
           private walkClock = 0;
           private lastPublished: LocalPosition | null = null;
+          private trafficCars: TrafficCar[] = [];
+          private drivingCar: TrafficCar | null = null;
 
           constructor() { super("netizen-world"); }
 
@@ -325,6 +351,7 @@ export function IsometricGame(props: Props) {
             this.drawLand();
             this.drawRiver();
             this.drawRoad();
+            this.createTraffic();
             this.drawDecorations();
             this.drawHouses();
             if (boardTile) this.drawAnnouncementBoard(pointAt(boardTile.x, boardTile.y));
@@ -461,24 +488,90 @@ export function IsometricGame(props: Props) {
 
           private drawRoad() {
             const graphics = this.add.graphics().setDepth(worldHeight / 2 + 1);
-            const centerX = MAP_EDGE + plotColumns / 2;
-            const northY = MAP_EDGE + plotRows * 0.22;
-            const southY = MAP_EDGE + plotRows * 0.72;
-            const routes = [
-              [[centerX - 0.7, -0.2], [centerX - 0.1, MAP_EDGE + plotRows * 0.18], [centerX + 0.2, MAP_EDGE + plotRows * 0.48], [centerX + 0.85, rows + 0.2]],
-              [[-0.2, northY + 0.25], [MAP_EDGE + plotColumns * 0.28, northY - 0.08], [MAP_EDGE + plotColumns * 0.62, northY + 0.14], [columns + 0.2, northY - 0.05]],
-              [[-0.2, southY + 0.15], [MAP_EDGE + plotColumns * 0.3, southY - 0.1], [MAP_EDGE + plotColumns * 0.68, southY + 0.12], [columns + 0.2, southY - 0.08]],
-            ].map((route) => route.map(([x, y]) => pointAt(x, y)));
-            for (const route of routes) {
+            for (const route of roadRoutes) {
               const stroke = (width: number, color: number, alpha: number) => {
                 graphics.lineStyle(width, color, alpha);
                 graphics.beginPath(); graphics.moveTo(route[0].x, route[0].y);
                 for (const point of route.slice(1)) graphics.lineTo(point.x, point.y);
                 graphics.strokePath();
               };
-              stroke(27, 0xb9ad90, 0.95);
-              stroke(19, 0x686858, 0.98);
-              stroke(1, 0xe7d9b6, 0.65);
+              // Continuous shoulders and broad asphalt read as proper two-lane city roads.
+              stroke(72, 0x8e8977, 0.94);
+              stroke(62, 0xd0c5a8, 0.9);
+              stroke(54, 0x454947, 1);
+
+              for (let segment = 0; segment < route.length - 1; segment++) {
+                const from = route[segment]; const to = route[segment + 1];
+                const dx = to.x - from.x; const dy = to.y - from.y;
+                const length = Math.hypot(dx, dy);
+                if (!length) continue;
+                const normalX = -dy / length; const normalY = dx / length;
+                // Broken center stripe and fine lane guides are clipped naturally at crossings.
+                for (let distance = 12; distance < length - 8; distance += 34) {
+                  const startX = from.x + dx * (distance / length);
+                  const startY = from.y + dy * (distance / length);
+                  const endX = from.x + dx * (Math.min(distance + 15, length - 6) / length);
+                  const endY = from.y + dy * (Math.min(distance + 15, length - 6) / length);
+                  graphics.lineStyle(2, 0xf2cd68, 0.9);
+                  graphics.lineBetween(startX, startY, endX, endY);
+                  for (const laneOffset of [-17, 17]) {
+                    graphics.lineStyle(1, 0xe8e6d8, 0.42);
+                    graphics.lineBetween(startX + normalX * laneOffset, startY + normalY * laneOffset, endX + normalX * laneOffset, endY + normalY * laneOffset);
+                  }
+                }
+              }
+            }
+          }
+
+          private createTraffic() {
+            const route = roadRoutes[0];
+            const segmentLengths = route.slice(1).map((point, index) => Math.hypot(point.x - route[index].x, point.y - route[index].y));
+            const routeLength = segmentLengths.reduce((total, length) => total + length, 0);
+            const paintCar = (color: number) => {
+              const sprite = this.add.container(0, 0);
+              const car = this.add.graphics();
+              car.fillStyle(0x24302c, 0.24); car.fillEllipse(1, 5, 44, 24);
+              car.fillStyle(0x202422, 1);
+              car.fillRoundedRect(-17, -12, 10, 5, 2); car.fillRoundedRect(8, -12, 10, 5, 2);
+              car.fillRoundedRect(-17, 7, 10, 5, 2); car.fillRoundedRect(8, 7, 10, 5, 2);
+              car.fillStyle(color, 1); car.fillRoundedRect(-20, -10, 40, 20, 6);
+              car.fillStyle(0xffffff, 0.14); car.fillRoundedRect(-17, -8, 33, 4, 3);
+              car.fillStyle(0x243b42, 1); car.fillRoundedRect(-7, -8, 14, 16, 4);
+              car.fillStyle(0x9cc5c8, 0.88); car.fillRoundedRect(-5, -6, 10, 12, 3);
+              car.fillStyle(0xfff0b0, 1); car.fillRoundedRect(16, -7, 3, 4, 1); car.fillRoundedRect(16, 3, 3, 4, 1);
+              car.fillStyle(0xe96d53, 1); car.fillRoundedRect(-19, -7, 3, 4, 1); car.fillRoundedRect(-19, 3, 3, 4, 1);
+              sprite.add(car);
+              return sprite;
+            };
+            const fleet = [
+              { color: 0xc45b45, distance: 0.1, speed: 38, direction: 1 as const },
+              { color: 0xe0b64e, distance: 0.54, speed: 34, direction: -1 as const },
+              { color: 0x577a91, distance: 0.82, speed: 31, direction: 1 as const },
+            ];
+            this.trafficCars = fleet.map((car) => ({
+              sprite: paintCar(car.color), route, segmentLengths, routeLength,
+              distance: routeLength * car.distance, speed: car.speed, direction: car.direction,
+            }));
+            this.updateTraffic(0);
+          }
+
+          private updateTraffic(delta: number) {
+            for (const vehicle of this.trafficCars) {
+              if (vehicle.speed <= 0) continue;
+              vehicle.distance = ((vehicle.distance + delta * vehicle.speed / 1000 * vehicle.direction) % vehicle.routeLength + vehicle.routeLength) % vehicle.routeLength;
+              let remaining = vehicle.distance;
+              let segment = 0;
+              while (segment < vehicle.segmentLengths.length - 1 && remaining > vehicle.segmentLengths[segment]) {
+                remaining -= vehicle.segmentLengths[segment];
+                segment++;
+              }
+              const from = vehicle.route[segment]; const to = vehicle.route[segment + 1];
+              const ratio = vehicle.segmentLengths[segment] ? remaining / vehicle.segmentLengths[segment] : 0;
+              const x = Phaser.Math.Linear(from.x, to.x, ratio);
+              const y = Phaser.Math.Linear(from.y, to.y, ratio);
+              const direction = vehicle.direction;
+              vehicle.sprite.setPosition(x, y).setRotation(Math.atan2(to.y - from.y, to.x - from.x) + (direction < 0 ? Math.PI : 0));
+              vehicle.sprite.setDepth(Math.max(y + 10, worldHeight / 2 + 10));
             }
           }
 
@@ -670,6 +763,30 @@ export function IsometricGame(props: Props) {
 
           private interactNearby() {
             const playerPoint = pointAt(this.gridX, this.gridY);
+            if (this.drivingCar) {
+              // Park the car where the driver leaves it; it remains available to enter again.
+              this.drivingCar.speed = 0;
+              this.drivingCar = null;
+              this.player.setVisible(true);
+              setInVehicle(false);
+              playUiToneRef.current();
+              return;
+            }
+            const nearestCar = this.trafficCars
+              .map((vehicle) => ({ vehicle, distance: Math.hypot(vehicle.sprite.x - playerPoint.x, vehicle.sprite.y - playerPoint.y) }))
+              .sort((a, b) => a.distance - b.distance)[0];
+            if (nearestCar && nearestCar.distance < 68) {
+              this.drivingCar = nearestCar.vehicle;
+              this.drivingCar.speed = 0;
+              const carIsoX = (this.drivingCar.sprite.x - offsetX) / (TILE_W / 2);
+              const carIsoY = (this.drivingCar.sprite.y - offsetY) / (TILE_H / 2);
+              this.gridX = Phaser.Math.Clamp((carIsoX + carIsoY) / 2, 0, columns - 1);
+              this.gridY = Phaser.Math.Clamp((carIsoY - carIsoX) / 2, 0, rows - 1);
+              this.player.setVisible(false);
+              setInVehicle(true);
+              playUiToneRef.current();
+              return;
+            }
             let nearestPlayer: { key: string; distance: number } | null = null;
             for (const [key, actor] of this.remoteActors) {
               const distance = Math.hypot(actor.sprite.x - playerPoint.x, actor.sprite.y - playerPoint.y);
@@ -700,6 +817,7 @@ export function IsometricGame(props: Props) {
             const now = Date.now();
             this.updateTimeOfDay(now);
             this.updateWeather(now, delta);
+            this.updateTraffic(delta);
             const active = document.activeElement;
             if (active instanceof HTMLElement && (active.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName))) return;
             const touch = touchRef.current;
@@ -707,15 +825,23 @@ export function IsometricGame(props: Props) {
             let dy = (Number(this.keys.S?.isDown || this.keys.DOWN?.isDown) - Number(this.keys.W?.isDown || this.keys.UP?.isDown)) + touch.y;
             const length = Math.hypot(dx, dy);
             if (length > 1) { dx /= length; dy /= length; }
-            const step = Math.min(delta / 1000, 0.05) * this.speed;
+            const movementSpeed = this.drivingCar ? 8.5 : this.speed;
+            const step = Math.min(delta / 1000, 0.05) * movementSpeed;
             const nextX = Phaser.Math.Clamp(this.gridX + dx * step, 0, columns - 1);
             const nextY = Phaser.Math.Clamp(this.gridY + dy * step, 0, rows - 1);
             const collides = (x: number, y: number) => {
               const tileX = Math.round(x); const tileY = Math.round(y);
               return Math.abs(x - tileX) < 0.38 && Math.abs(y - tileY) < 0.38 && blockedTiles.has(`${tileX}:${tileY}`);
             };
-            if (!collides(nextX, this.gridY)) this.gridX = nextX;
-            if (!collides(this.gridX, nextY)) this.gridY = nextY;
+            if (this.drivingCar) {
+              const candidates: Array<[number, number]> = [[nextX, nextY], [nextX, this.gridY], [this.gridX, nextY]]
+                .filter(([x, y]) => !collides(x, y) && distanceToRoad(x, y) < 26)
+                .sort((a, b) => Math.hypot(a[0] - nextX, a[1] - nextY) - Math.hypot(b[0] - nextX, b[1] - nextY));
+              if (candidates[0]) { this.gridX = candidates[0][0]; this.gridY = candidates[0][1]; }
+            } else {
+              if (!collides(nextX, this.gridY)) this.gridX = nextX;
+              if (!collides(this.gridX, nextY)) this.gridY = nextY;
+            }
             if (dx < -0.12) this.facing = "left";
             else if (dx > 0.12) this.facing = "right";
             else if (dy < -0.12) this.facing = "up";
@@ -730,7 +856,16 @@ export function IsometricGame(props: Props) {
             this.player.setPosition(point.x, point.y + (length > 0 ? Math.sin(_time / 75) * 2 : 0));
             this.player.setTexture(`citizen-${this.facing}-${walkFrame}`);
             this.player.setDepth(point.y + 15);
-            this.nameTag.setPosition(point.x, point.y - 48).setDepth(point.y + 18);
+            this.nameTag.setPosition(point.x, point.y - (this.drivingCar ? 28 : 48)).setDepth(this.drivingCar ? Math.max(point.y + 30, worldHeight / 2 + 20) : point.y + 18);
+            this.nameTag.setVisible(true);
+            if (this.drivingCar) {
+              this.drivingCar.sprite.setPosition(point.x, point.y).setDepth(Math.max(point.y + 12, worldHeight / 2 + 10));
+              if (length > 0.12) {
+                const screenDX = dx - dy;
+                const screenDY = dx + dy;
+                this.drivingCar.sprite.setRotation(Math.atan2(screenDY, screenDX));
+              }
+            }
             this.localBubble?.setPosition(point.x, point.y - 66).setDepth(point.y + 25);
             for (const actor of this.remoteActors.values()) {
               const blend = Math.min(1, delta / 110);
@@ -910,10 +1045,10 @@ export function IsometricGame(props: Props) {
       <button type="button" aria-label="Buka menu permainan" onClick={() => controlsRef.current?.toggleMenu()}>☰</button>
     </div>
     {soundEnabled && <label className="game-volume"><span>Volume suasana</span><input aria-label="Volume suasana dunia" type="range" min="0" max="1" step="0.05" value={volume} onChange={(event) => changeVolume(Number(event.target.value))} /></label>}
-    <div className="desktop-game-help">WASD / ↑ ↓ ← → untuk berjalan · E untuk menyapa warga atau berinteraksi · Esc untuk menu</div>
+    <div className="desktop-game-help">WASD / ↑ ↓ ← → untuk bergerak · E dekat mobil untuk masuk/keluar dan berkendara · Esc untuk menu</div>
     <div className="mobile-game-controls">
       <button className="virtual-joystick" type="button" aria-label="Joystick gerak" onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setJoystick(event); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) setJoystick(event); }} onPointerUp={() => { touchRef.current = { x: 0, y: 0 }; }} onPointerCancel={() => { touchRef.current = { x: 0, y: 0 }; }}><span>✥</span></button>
-      <button className="game-interact" type="button" onClick={() => controlsRef.current?.interact()}>E<br /><small>INTERAKSI</small></button>
+      <button className="game-interact" type="button" aria-label={inVehicle ? "Keluar dari mobil" : "Interaksi atau masuk mobil"} onClick={() => controlsRef.current?.interact()}>E<br /><small>{inVehicle ? "KELUAR" : "INTERAKSI"}</small></button>
     </div>
     {props.userId && <div className="game-emotes" aria-label="Sapa warga di sekitar">{["👋", "❤️", "🎉", "🌱"].map((emote) => <button key={emote} type="button" aria-label={`Kirim emote ${emote}`} title={`Kirim ${emote}`} onClick={() => publishEmoteRef.current(emote)}>{emote}</button>)}</div>}
     {citizenInfo && <div className="game-menu game-citizen" role="dialog" aria-modal="true" aria-label={`Informasi warga ${citizenInfo.name}`}>
