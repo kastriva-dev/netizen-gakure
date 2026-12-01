@@ -115,7 +115,9 @@
   .game-hud-identity{min-width:0;max-width:45%;overflow:hidden}
   .game-hud-identity b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .game-connection{white-space:nowrap}
-  .game-emotes{bottom:222px}
+  .game-shell{z-index:1}
+  .map-legend{z-index:2}
+  .game-emotes{right:10px;left:auto;bottom:calc(158px + env(safe-area-inset-bottom));z-index:5}
   .plot-sheet{bottom:calc(76px + env(safe-area-inset-bottom));max-height:calc(100% - 112px);padding-bottom:18px}
   .world-dock{bottom:max(8px,env(safe-area-inset-bottom));padding-bottom:max(5px,env(safe-area-inset-bottom))}
   .world-dock a{min-width:0;flex:1 1 0;padding-left:5px;padding-right:5px}
