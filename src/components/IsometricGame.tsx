@@ -7,8 +7,8 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 type Plot = { id: string; plot_code: string; grid_x: number; grid_y: number; owner_id: string | null; district_id: string };
 type Building = { plot_id: string; owner_id: string };
 type TouchVector = { x: number; y: number };
-type RemotePlayer = { key: string; x: number; y: number; direction: string; name: string };
-type LocalPosition = { x: number; y: number; direction: string };
+type RemotePlayer = { key: string; x: number; y: number; direction: string; moving: boolean; name: string };
+type LocalPosition = { x: number; y: number; direction: string; moving: boolean };
 type GameControls = { zoom: (amount: number) => void; interact: () => void; toggleMenu: () => void; setRemotePlayers: (players: RemotePlayer[]) => void };
 type Announcement = { title: string; body: string } | null;
 type AmbientAudio = { context: AudioContext; master: GainNode; river: GainNode; birdTimer: number | null };
@@ -282,7 +282,7 @@ export function IsometricGame(props: Props) {
           private lastSkyUpdate = 0;
           private rainDrops: Phaser.GameObjects.Line[] = [];
           private localBubble: Phaser.GameObjects.Text | null = null;
-          private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bubble: Phaser.GameObjects.Text | null; targetX: number; targetY: number; direction: string }>();
+          private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bubble: Phaser.GameObjects.Text | null; targetX: number; targetY: number; direction: string; moving: boolean; walkClock: number }>();
           private publishClock = 0;
           private walkClock = 0;
           private lastPublished: LocalPosition | null = null;
@@ -552,12 +552,11 @@ export function IsometricGame(props: Props) {
               if (!actor) {
                 const sprite = this.add.image(point.x, point.y, `citizen-${player.direction}-0`).setOrigin(0.5, 0.86);
                 const label = this.add.text(point.x, point.y - 42, player.name, { fontFamily: "Arial", fontSize: "10px", color: "#fff9e9", backgroundColor: "#536d68", padding: { x: 6, y: 3 } }).setOrigin(0.5, 1);
-                actor = { sprite, label, bubble: null, targetX: point.x, targetY: point.y, direction: player.direction };
+                actor = { sprite, label, bubble: null, targetX: point.x, targetY: point.y, direction: player.direction, moving: false, walkClock: 0 };
                 this.remoteActors.set(player.key, actor);
               }
-              actor.targetX = point.x; actor.targetY = point.y; actor.direction = player.direction;
+              actor.targetX = point.x; actor.targetY = point.y; actor.direction = player.direction; actor.moving = player.moving;
               actor.label.setText(player.name);
-              actor.sprite.setTexture(`citizen-${player.direction}-0`);
             }
           }
 
@@ -627,14 +626,18 @@ export function IsometricGame(props: Props) {
               const blend = Math.min(1, delta / 110);
               actor.sprite.x = Phaser.Math.Linear(actor.sprite.x, actor.targetX, blend);
               actor.sprite.y = Phaser.Math.Linear(actor.sprite.y, actor.targetY, blend);
+              if (actor.moving) actor.walkClock += delta;
+              else actor.walkClock = 0;
+              const remoteFrame = actor.moving ? 1 + (Math.floor(actor.walkClock / 170) % 2) : 0;
+              actor.sprite.setTexture(`citizen-${actor.direction}-${remoteFrame}`);
               actor.sprite.setDepth(actor.sprite.y + 15);
               actor.label.setPosition(actor.sprite.x, actor.sprite.y - 48).setDepth(actor.sprite.y + 18);
               actor.bubble?.setPosition(actor.sprite.x, actor.sprite.y - 66).setDepth(actor.sprite.y + 25);
             }
             this.publishClock += delta;
-            const moved = !this.lastPublished || Math.abs(this.gridX / Math.max(columns - 1, 1) - this.lastPublished.x) > 0.025 || Math.abs(this.gridY / Math.max(rows - 1, 1) - this.lastPublished.y) > 0.025 || this.facing !== this.lastPublished.direction;
+            const moved = !this.lastPublished || Math.abs(this.gridX / Math.max(columns - 1, 1) - this.lastPublished.x) > 0.025 || Math.abs(this.gridY / Math.max(rows - 1, 1) - this.lastPublished.y) > 0.025 || this.facing !== this.lastPublished.direction || walking !== this.lastPublished.moving;
             if (this.publishClock >= 140 && moved) {
-              const position = { x: this.gridX / Math.max(columns - 1, 1), y: this.gridY / Math.max(rows - 1, 1), direction: this.facing };
+              const position = { x: this.gridX / Math.max(columns - 1, 1), y: this.gridY / Math.max(rows - 1, 1), direction: this.facing, moving: walking };
               this.lastPublished = position; this.publishClock = 0; publishPositionRef.current(position);
             }
             if (walking) {
@@ -691,7 +694,7 @@ export function IsometricGame(props: Props) {
       const now = Date.now();
       if (!channel || now - lastSend < 120) return;
       lastSend = now;
-      void channel.send({ type: "broadcast", event: "position", payload: { key: sessionKey, x: position.x, y: position.y, direction: position.direction } });
+      void channel.send({ type: "broadcast", event: "position", payload: { key: sessionKey, x: position.x, y: position.y, direction: position.direction, moving: position.moving } });
     };
     publishPositionRef.current = publishPosition;
     publishEmoteRef.current = (emote) => {
@@ -733,7 +736,8 @@ export function IsometricGame(props: Props) {
             if (typeof position.x !== "number" || !Number.isFinite(position.x) || position.x < 0 || position.x > 1) return;
             if (typeof position.y !== "number" || !Number.isFinite(position.y) || position.y < 0 || position.y > 1) return;
             if (!["up", "down", "left", "right"].includes(String(position.direction))) return;
-            remotePlayers.set(position.key, { key: position.key, x: position.x, y: position.y, direction: String(position.direction), name: presenceName(position.key) });
+            if (typeof position.moving !== "boolean") return;
+            remotePlayers.set(position.key, { key: position.key, x: position.x, y: position.y, direction: String(position.direction), moving: position.moving, name: presenceName(position.key) });
             applyRemotePlayersRef.current([...remotePlayers.values()].map((player) => ({ ...player, name: presenceName(player.key) })));
           })
           .on("broadcast", { event: "emote" }, ({ payload }) => {
