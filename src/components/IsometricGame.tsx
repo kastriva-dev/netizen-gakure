@@ -297,7 +297,7 @@ export function IsometricGame(props: Props) {
         const rocks = [[3, 2], [columns - 3, rows - 3], [Math.floor(columns / 2), rows - 2]]
           .filter(([x, y]) => x >= 0 && y >= 0 && x < columns && y < rows && !plotsByTile.has(`${x}:${y}`) && !buildingsByTile.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y));
         for (const [x, y] of rocks) blockedTiles.add(`${x}:${y}`);
-        const boardTile = Array.from(plotsByTile.keys(), (key) => {
+        let boardTile = Array.from(plotsByTile.keys(), (key) => {
           const [x, y] = key.split(":").map(Number);
           return { x, y };
         })
@@ -313,6 +313,23 @@ export function IsometricGame(props: Props) {
           [[-0.2, southY + 0.15], [MAP_EDGE + plotColumns * 0.3, southY - 0.1], [MAP_EDGE + plotColumns * 0.68, southY + 0.12], [columns + 0.2, southY - 0.08]],
         ].map((route) => route.map(([x, y]) => pointAt(x, y)));
         type TrafficCar = { sprite: Phaser.GameObjects.Container; route: { x: number; y: number }[]; segmentLengths: number[]; routeLength: number; distance: number; speed: number; direction: 1 | -1 };
+        const roadTiles = new Set<string>();
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < columns; x++) {
+            const key = `${x}:${y}`;
+            if (distanceToRoad(x, y) <= 36) roadTiles.add(key);
+          }
+        }
+        if (boardTile && roadTiles.has(`${boardTile.x}:${boardTile.y}`)) {
+          blockedTiles.delete(`${boardTile.x}:${boardTile.y}`);
+          boardTile = Array.from(plotsByTile.keys(), (key) => {
+            const [x, y] = key.split(":").map(Number);
+            return { x, y };
+          })
+            .filter(({ x, y }) => !roadTiles.has(`${x}:${y}`) && !blockedTiles.has(`${x}:${y}`) && !(Math.round(initialX) === x && Math.round(initialY) === y))
+            .sort((a, b) => Math.hypot(a.x - columns / 2, a.y - rows / 2) - Math.hypot(b.x - columns / 2, b.y - rows / 2))[0];
+          if (boardTile) blockedTiles.add(`${boardTile.x}:${boardTile.y}`);
+        }
 
         class WorldScene extends Phaser.Scene {
           private player!: Phaser.GameObjects.Image;
@@ -348,9 +365,9 @@ export function IsometricGame(props: Props) {
             this.sun = this.add.circle(0, 0, 18, 0xffedb0, 1).setDepth(4);
             this.moon = this.add.circle(0, 0, 13, 0xf4f0dc, 1).setDepth(4);
             this.drawExpandedGround();
-            this.drawLand();
             this.drawRiver();
             this.drawRoad();
+            this.drawLand();
             this.createTraffic();
             this.drawDecorations();
             this.drawHouses();
@@ -499,9 +516,9 @@ export function IsometricGame(props: Props) {
                   const endRatio = Math.min(1, (distance + 42) / length);
                   const startX = from.x + dx * startRatio; const startY = from.y + dy * startRatio;
                   const endX = from.x + dx * endRatio; const endY = from.y + dy * endRatio;
-                  // Each short section follows the isometric ground depth, so the road
-                  // sits on the terrain and sorts correctly against people and buildings.
-                  const section = this.add.graphics().setDepth((startY + endY) / 2 + 3);
+                  // Keep paving below the parcel layer; the transparent ground strip
+                  // above it makes the road read as part of the map instead of a ribbon.
+                  const section = this.add.graphics().setDepth(1);
                   const stroke = (width: number, color: number, alpha: number) => {
                     section.lineStyle(width, color, alpha);
                     section.lineBetween(startX, startY, endX, endY);
@@ -543,7 +560,7 @@ export function IsometricGame(props: Props) {
                   const tangentLength = Math.hypot(sx, sy);
                   const tangentX = sx / tangentLength; const tangentY = sy / tangentLength;
                   const normalX = -tangentY; const normalY = tangentX;
-                  const crossing = this.add.graphics().setDepth(point.y + 5);
+                  const crossing = this.add.graphics().setDepth(1);
                   crossing.lineStyle(3, 0xf0ecdc, 0.88);
                   for (let offset = -22; offset <= 22; offset += 9) {
                     crossing.lineBetween(point.x + tangentX * offset - normalX * 22, point.y + tangentY * offset - normalY * 22, point.x + tangentX * offset + normalX * 22, point.y + tangentY * offset + normalY * 22);
@@ -615,7 +632,7 @@ export function IsometricGame(props: Props) {
                 const tile = this.add.graphics({ x: point.x, y: point.y });
                 const variation = (x * 17 + y * 29) % 4;
                 const greens = [0xb8c9a2, 0xb3c49c, 0xbacba5, 0xb0c199];
-                tile.fillStyle(greens[variation], 1);
+                tile.fillStyle(greens[variation], roadTiles.has(`${x}:${y}`) ? 0.46 : 1);
                 tile.lineStyle(1, 0x91a381, 0.52);
                 tile.beginPath(); tile.moveTo(0, -TILE_H / 2); tile.lineTo(TILE_W / 2, 0); tile.lineTo(0, TILE_H / 2); tile.lineTo(-TILE_W / 2, 0); tile.closePath(); tile.fillPath(); tile.strokePath();
                 // Small grass marks give the public verge texture without implying a claimable lot.
@@ -636,7 +653,8 @@ export function IsometricGame(props: Props) {
               const tile = this.add.graphics({ x: point.x, y: point.y });
               const owned = Boolean(plot.owner_id);
               const color = owned ? 0xb9cc9f : ((x + y) % 2 === 0 ? 0xc8d6ae : 0xc1d0a5);
-              tile.fillStyle(color, 1); tile.lineStyle(1, 0x849875, 0.7);
+              const streetSurface = roadTiles.has(`${x}:${y}`);
+              tile.fillStyle(color, streetSurface ? 0.46 : 1); tile.lineStyle(1, 0x849875, streetSurface ? 0.36 : 0.7);
               tile.beginPath(); tile.moveTo(0, -TILE_H / 2); tile.lineTo(TILE_W / 2, 0); tile.lineTo(0, TILE_H / 2); tile.lineTo(-TILE_W / 2, 0); tile.closePath(); tile.fillPath(); tile.strokePath();
               if (owned) { tile.fillStyle(0x397855, 1); tile.fillCircle(0, 0, 3); }
               const code = this.add.text(point.x, point.y + 6, plot.plot_code.split("-").slice(-2).join("-"), { fontFamily: "Arial", fontSize: "8px", color: "#637557" }).setOrigin(0.5).setAlpha(0.85);
