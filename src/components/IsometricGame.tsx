@@ -487,40 +487,72 @@ export function IsometricGame(props: Props) {
           }
 
           private drawRoad() {
-            const graphics = this.add.graphics().setDepth(worldHeight / 2 + 1);
             for (const route of roadRoutes) {
-              const stroke = (width: number, color: number, alpha: number) => {
-                graphics.lineStyle(width, color, alpha);
-                graphics.beginPath(); graphics.moveTo(route[0].x, route[0].y);
-                for (const point of route.slice(1)) graphics.lineTo(point.x, point.y);
-                graphics.strokePath();
-              };
-              // Continuous shoulders and broad asphalt read as proper two-lane city roads.
-              stroke(72, 0x8e8977, 0.94);
-              stroke(62, 0xd0c5a8, 0.9);
-              stroke(54, 0x454947, 1);
-
               for (let segment = 0; segment < route.length - 1; segment++) {
                 const from = route[segment]; const to = route[segment + 1];
                 const dx = to.x - from.x; const dy = to.y - from.y;
                 const length = Math.hypot(dx, dy);
                 if (!length) continue;
                 const normalX = -dy / length; const normalY = dx / length;
-                // Broken center stripe and fine lane guides are clipped naturally at crossings.
-                for (let distance = 12; distance < length - 8; distance += 34) {
-                  const startX = from.x + dx * (distance / length);
-                  const startY = from.y + dy * (distance / length);
-                  const endX = from.x + dx * (Math.min(distance + 15, length - 6) / length);
-                  const endY = from.y + dy * (Math.min(distance + 15, length - 6) / length);
-                  graphics.lineStyle(2, 0xf2cd68, 0.9);
-                  graphics.lineBetween(startX, startY, endX, endY);
-                  for (const laneOffset of [-17, 17]) {
-                    graphics.lineStyle(1, 0xe8e6d8, 0.42);
-                    graphics.lineBetween(startX + normalX * laneOffset, startY + normalY * laneOffset, endX + normalX * laneOffset, endY + normalY * laneOffset);
+                for (let distance = 0; distance < length; distance += 42) {
+                  const startRatio = distance / length;
+                  const endRatio = Math.min(1, (distance + 42) / length);
+                  const startX = from.x + dx * startRatio; const startY = from.y + dy * startRatio;
+                  const endX = from.x + dx * endRatio; const endY = from.y + dy * endRatio;
+                  // Each short section follows the isometric ground depth, so the road
+                  // sits on the terrain and sorts correctly against people and buildings.
+                  const section = this.add.graphics().setDepth((startY + endY) / 2 + 3);
+                  const stroke = (width: number, color: number, alpha: number) => {
+                    section.lineStyle(width, color, alpha);
+                    section.lineBetween(startX, startY, endX, endY);
+                  };
+                  // Wide shoulders, curb, and asphalt form one continuous two-lane road.
+                  stroke(72, 0x817c6c, 0.96);
+                  stroke(62, 0xc9bea2, 0.96);
+                  stroke(54, 0x454947, 1);
+
+                  const firstDash = 12 + Math.ceil((distance - 12) / 34) * 34;
+                  for (let dashStart = Math.max(0, firstDash); dashStart < Math.min(length, distance + 42); dashStart += 34) {
+                    const dashEnd = Math.min(length, dashStart + 15);
+                    const a = dashStart / length; const b = dashEnd / length;
+                    section.lineStyle(2, 0xf2cd68, 0.92);
+                    section.lineBetween(from.x + dx * a, from.y + dy * a, from.x + dx * b, from.y + dy * b);
+                    for (const laneOffset of [-17, 17]) {
+                      section.lineStyle(1, 0xe8e6d8, 0.48);
+                      section.lineBetween(from.x + dx * a + normalX * laneOffset, from.y + dy * a + normalY * laneOffset, from.x + dx * b + normalX * laneOffset, from.y + dy * b + normalY * laneOffset);
+                    }
                   }
                 }
               }
             }
+
+            // Mark the two junctions where the arterial meets the neighborhood streets.
+            const intersection = (first: { x: number; y: number }[], second: { x: number; y: number }[]) => {
+              for (let firstIndex = 0; firstIndex < first.length - 1; firstIndex++) {
+                const a = first[firstIndex]; const b = first[firstIndex + 1];
+                for (let secondIndex = 0; secondIndex < second.length - 1; secondIndex++) {
+                  const c = second[secondIndex]; const d = second[secondIndex + 1];
+                  const rx = b.x - a.x; const ry = b.y - a.y;
+                  const sx = d.x - c.x; const sy = d.y - c.y;
+                  const denominator = rx * sy - ry * sx;
+                  if (Math.abs(denominator) < 0.001) continue;
+                  const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / denominator;
+                  const u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / denominator;
+                  if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+                  const point = { x: a.x + t * rx, y: a.y + t * ry };
+                  const tangentLength = Math.hypot(sx, sy);
+                  const tangentX = sx / tangentLength; const tangentY = sy / tangentLength;
+                  const normalX = -tangentY; const normalY = tangentX;
+                  const crossing = this.add.graphics().setDepth(point.y + 5);
+                  crossing.lineStyle(3, 0xf0ecdc, 0.88);
+                  for (let offset = -22; offset <= 22; offset += 9) {
+                    crossing.lineBetween(point.x + tangentX * offset - normalX * 22, point.y + tangentY * offset - normalY * 22, point.x + tangentX * offset + normalX * 22, point.y + tangentY * offset + normalY * 22);
+                  }
+                }
+              }
+            };
+            intersection(roadRoutes[0], roadRoutes[1]);
+            intersection(roadRoutes[0], roadRoutes[2]);
           }
 
           private createTraffic() {
@@ -571,7 +603,7 @@ export function IsometricGame(props: Props) {
               const y = Phaser.Math.Linear(from.y, to.y, ratio);
               const direction = vehicle.direction;
               vehicle.sprite.setPosition(x, y).setRotation(Math.atan2(to.y - from.y, to.x - from.x) + (direction < 0 ? Math.PI : 0));
-              vehicle.sprite.setDepth(Math.max(y + 10, worldHeight / 2 + 10));
+              vehicle.sprite.setDepth(y + 11);
             }
           }
 
@@ -859,7 +891,7 @@ export function IsometricGame(props: Props) {
             this.nameTag.setPosition(point.x, point.y - (this.drivingCar ? 28 : 48)).setDepth(this.drivingCar ? Math.max(point.y + 30, worldHeight / 2 + 20) : point.y + 18);
             this.nameTag.setVisible(true);
             if (this.drivingCar) {
-              this.drivingCar.sprite.setPosition(point.x, point.y).setDepth(Math.max(point.y + 12, worldHeight / 2 + 10));
+              this.drivingCar.sprite.setPosition(point.x, point.y).setDepth(point.y + 12);
               if (length > 0.12) {
                 const screenDX = dx - dy;
                 const screenDY = dx + dy;
