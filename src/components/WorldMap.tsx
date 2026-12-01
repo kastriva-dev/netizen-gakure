@@ -50,6 +50,8 @@ export function WorldMap({
   const available = districtPlots.filter((plot) => !plot.owner_id).length;
   const plotBuilding = selectedPlot && buildings.find((item) => item.plot_id === selectedPlot.id);
   const plotConstruction = selectedPlot && constructions.find((item) => item.plot_id === selectedPlot.id && item.status === "building");
+  const selectedBuildingTypeId = plotBuilding?.building_type_id ?? plotConstruction?.building_type_id;
+  const selectedBuildingType = buildingTypes.find((item) => item.id === selectedBuildingTypeId);
   const ownsAnyBuilding = Boolean(profile && buildings.some((item) => item.owner_id === profile.id));
   const hasStarterHome = Boolean(profile && claimedPlotId && buildings.some((item) => item.plot_id === claimedPlotId && item.owner_id === profile.id));
   const wgc = wallets.find((item) => item.currency === "WGC")?.balance;
@@ -100,10 +102,10 @@ export function WorldMap({
         </div>
         {selectedPlot && <aside className="plot-sheet" id="plot-panel">
           <button className="sheet-close" type="button" aria-label="Tutup detail petak" onClick={() => setSelectedPlot(null)}>×</button>
-          <div className="sheet-heading"><span className="sheet-icon">{plotBuilding ? "⌂" : plotConstruction ? "⚒" : "◈"}</span><span><small>{district?.name}</small><h2>Petak {selectedPlot.plot_code}</h2></span></div>
+          <div className="sheet-heading"><span className="sheet-icon">{plotBuilding ? "⌂" : plotConstruction ? "⚒" : "◈"}</span><span><small>{selectedBuildingType?.name ?? district?.name}</small><h2>Petak {selectedPlot.plot_code}</h2></span></div>
           {selectedPlot.owner_id ? <>
             <div className="plot-facts"><span>Pemilik</span><b>{profile && selectedPlot.owner_id === profile.id ? "Milikmu" : "Warga Netizen Gakure"}</b><span>Status lahan</span><b>{plotBuilding ? "Bangunan berdiri" : plotConstruction ? "Sedang dibangun" : "Lahan warga"}</b></div>
-            {plotBuilding && <p className="sheet-note">Bangunan ini menjadi bagian dari kehidupan distrik.</p>}
+            {plotBuilding && <p className="sheet-note"><b>{selectedBuildingType?.name ?? "Bangunan warga"}</b> telah berdiri di petak ini dan menjadi bagian dari kehidupan distrik.</p>}
             {plotConstruction && <ConstructionProgress construction={plotConstruction} own={selectedPlot.owner_id === profile?.id} />}
             {plotConstruction && selectedPlot.owner_id !== profile?.id && profile && <ActionForm action={helpConstruction} button="Bantu pembangunan · percepat 5 menit"><input type="hidden" name="construction" value={plotConstruction.id} /></ActionForm>}
           </> : <>
