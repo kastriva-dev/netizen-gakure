@@ -29,6 +29,10 @@ function formatNumber(value: number) {
   return new Intl.NumberFormat("id-ID").format(value);
 }
 
+function districtLabel(name: string) {
+  return name === "Lembah Awal" ? "Kota Kembang" : name;
+}
+
 export function WorldMap({
   districts,
   plots,
@@ -45,6 +49,11 @@ export function WorldMap({
   const [districtId, setDistrictId] = useState(districts[0]?.id ?? "");
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
   const district = districts.find((item) => item.id === districtId) ?? districts[0];
+  const displayedDistrictName = districtLabel(district?.name ?? "Dunia Netizen Gakure");
+  const displayedAnnouncement = announcement ? {
+    title: announcement.title.replace(/Lembah Awal/g, "Kota Kembang"),
+    body: announcement.body.replace(/Lembah Awal/g, "Kota Kembang"),
+  } : null;
   const districtPlots = useMemo(() => plots.filter((plot) => plot.district_id === district?.id), [plots, district?.id]);
   const activeConstructionPlotIds = useMemo(() => constructions.filter((item) => item.status === "building").map((item) => item.plot_id), [constructions]);
   const available = districtPlots.filter((plot) => !plot.owner_id).length;
@@ -74,10 +83,10 @@ export function WorldMap({
         <div className="world-stat"><span className="stat-icon">♟</span><span><small>PENDUDUK</small><b>{population === null ? "—" : formatNumber(population)}</b></span></div>
         <div className="world-stat"><span className="stat-icon gold">⌂</span><span><small>RUMAH TERBANGUN</small><b>{formatNumber(buildings.length)}</b></span></div>
         <div className="world-stat"><span className="stat-icon green">◈</span><span><small>PETAK TERSEDIA</small><b>{formatNumber(available)}</b></span></div>
-        {district && <label className="district-picker"><small>DISTRIK</small><select aria-label="Pilih distrik" value={district.id} onChange={(event) => { setDistrictId(event.target.value); setSelectedPlot(null); }}>{districts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+        {district && <label className="district-picker"><small>DISTRIK</small><select aria-label="Pilih distrik" value={district.id} onChange={(event) => { setDistrictId(event.target.value); setSelectedPlot(null); }}>{districts.map((item) => <option key={item.id} value={item.id}>{districtLabel(item.name)}</option>)}</select></label>}
       </section>
 
-      {announcement && <div className="world-announcement"><span>✦ PENGUMUMAN NEGARA</span><b>{announcement.title}</b><p>{announcement.body}</p></div>}
+      {displayedAnnouncement && <div className="world-announcement"><span>✦ PENGUMUMAN NEGARA</span><b>{displayedAnnouncement.title}</b><p>{displayedAnnouncement.body}</p></div>}
 
       <section className="world-stage">
         <div className="world-viewport">
@@ -85,7 +94,7 @@ export function WorldMap({
             key={district?.id ?? "dunia"}
             districtId={district?.id ?? ""}
             userId={profile?.id ?? null}
-            districtName={district?.name ?? "Dunia Netizen Gakure"}
+            districtName={displayedDistrictName}
             description={district?.description ?? "Jelajahi dunia Netizen Gakure."}
             plots={districtPlots}
             buildings={buildings}
@@ -96,14 +105,14 @@ export function WorldMap({
             professionName={professionName}
             level={profile?.level ?? 1}
             wgc={wgc}
-            announcement={announcement}
+            announcement={displayedAnnouncement}
             onSelectPlot={setSelectedPlot}
           /> : <div className="world-empty"><span>⌂</span><b>Belum ada petak di distrik ini</b><small>Jalankan seed data untuk menyiapkan peta awal.</small></div>}
           <div className="map-legend"><span><i className="legend-free" /> Tersedia</span><span><i className="legend-owned" /> Milik warga</span><span><i className="legend-house">⌂</i> Bangunan</span></div>
         </div>
         {selectedPlot && <aside className="plot-sheet" id="plot-panel">
           <button className="sheet-close" type="button" aria-label="Tutup detail petak" onClick={() => setSelectedPlot(null)}>×</button>
-          <div className="sheet-heading"><span className="sheet-icon">{plotBuilding ? "⌂" : plotConstruction ? "⚒" : "◈"}</span><span><small>{selectedBuildingType?.name ?? district?.name}</small><h2>Petak {selectedPlot.plot_code}</h2></span></div>
+          <div className="sheet-heading"><span className="sheet-icon">{plotBuilding ? "⌂" : plotConstruction ? "⚒" : "◈"}</span><span><small>{selectedBuildingType?.name ?? displayedDistrictName}</small><h2>Petak {selectedPlot.plot_code}</h2></span></div>
           {selectedPlot.owner_id ? <>
             <div className="plot-facts"><span>Pemilik</span><b>{profile && selectedPlot.owner_id === profile.id ? "Milikmu" : "Warga Netizen Gakure"}</b><span>Status lahan</span><b>{plotBuilding ? "Bangunan berdiri" : plotConstruction ? "Sedang dibangun" : "Lahan warga"}</b></div>
             {plotBuilding && <p className="sheet-note"><b>{selectedBuildingType?.name ?? "Bangunan warga"}</b> telah berdiri di petak ini dan menjadi bagian dari kehidupan distrik.</p>}

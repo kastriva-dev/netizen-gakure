@@ -394,15 +394,16 @@ export function IsometricGame(props: Props) {
 
           private drawRiver() {
             const graphics = this.add.graphics().setDepth(2);
-            const a = pointAt(0, rows + 2);
-            const b = pointAt(Math.max(0, columns - 1), rows + 2);
-            const bend = pointAt((columns - 1) / 2, rows + 2.65);
-            graphics.lineStyle(48, 0x829d79, 1);
-            graphics.beginPath(); graphics.moveTo(a.x - 26, a.y + 14); graphics.lineTo(bend.x, bend.y + 22); graphics.lineTo(b.x + 46, b.y - 8); graphics.strokePath();
-            graphics.lineStyle(35, 0x78a7a3, 0.95);
-            graphics.beginPath(); graphics.moveTo(a.x - 26, a.y + 14); graphics.lineTo(bend.x, bend.y + 22); graphics.lineTo(b.x + 46, b.y - 8); graphics.strokePath();
-            graphics.lineStyle(2, 0xd0e1cc, 0.55);
-            graphics.beginPath(); graphics.moveTo(a.x - 18, a.y + 8); graphics.lineTo(bend.x, bend.y + 16); graphics.lineTo(b.x + 38, b.y - 14); graphics.strokePath();
+            const river = [[columns * 0.72, -0.25], [columns * 0.66, rows * 0.2], [columns * 0.57, rows * 0.47], [columns * 0.63, rows * 0.72], [columns * 0.5, rows + 0.35]].map(([x, y]) => pointAt(x, y));
+            const stroke = (width: number, color: number, alpha: number, points = river) => {
+              graphics.lineStyle(width, color, alpha);
+              graphics.beginPath(); graphics.moveTo(points[0].x, points[0].y);
+              for (const point of points.slice(1)) graphics.lineTo(point.x, point.y);
+              graphics.strokePath();
+            };
+            stroke(40, 0x829d79, 1);
+            stroke(28, 0x78a7a3, 0.95);
+            stroke(2, 0xd0e1cc, 0.55);
           }
 
           private updateTimeOfDay(now: number) {
@@ -446,14 +447,22 @@ export function IsometricGame(props: Props) {
 
           private drawRoad() {
             const graphics = this.add.graphics().setDepth(worldHeight / 2 + 1);
-            const start = pointAt(0, rows + 0.1);
-            const end = pointAt(columns - 1, rows + 0.1);
-            graphics.lineStyle(29, 0xb9ad90, 0.95);
-            graphics.beginPath(); graphics.moveTo(start.x, start.y); graphics.lineTo(end.x, end.y); graphics.strokePath();
-            graphics.lineStyle(21, 0x686858, 0.95);
-            graphics.beginPath(); graphics.moveTo(start.x, start.y); graphics.lineTo(end.x, end.y); graphics.strokePath();
-            graphics.lineStyle(1, 0xe7d9b6, 0.65);
-            graphics.beginPath(); graphics.moveTo(start.x, start.y); graphics.lineTo(end.x, end.y); graphics.strokePath();
+            const routes = [
+              [[columns * 0.45, -0.15], [columns * 0.48, rows * 0.25], [columns * 0.44, rows * 0.55], [columns * 0.51, rows + 0.15]],
+              [[-0.1, rows * 0.42], [columns * 0.28, rows * 0.39], [columns * 0.62, rows * 0.44], [columns + 0.1, rows * 0.4]],
+              [[-0.1, rows * 0.78], [columns * 0.3, rows * 0.74], [columns * 0.68, rows * 0.79], [columns + 0.1, rows * 0.74]],
+            ].map((route) => route.map(([x, y]) => pointAt(x, y)));
+            for (const route of routes) {
+              const stroke = (width: number, color: number, alpha: number) => {
+                graphics.lineStyle(width, color, alpha);
+                graphics.beginPath(); graphics.moveTo(route[0].x, route[0].y);
+                for (const point of route.slice(1)) graphics.lineTo(point.x, point.y);
+                graphics.strokePath();
+              };
+              stroke(27, 0xb9ad90, 0.95);
+              stroke(19, 0x686858, 0.98);
+              stroke(1, 0xe7d9b6, 0.65);
+            }
           }
 
           private drawLand() {
@@ -480,11 +489,14 @@ export function IsometricGame(props: Props) {
             }
             const mountain = this.add.graphics();
             mountain.fillStyle(0x71876d, 0.9);
-            mountain.fillTriangle(15, 170, worldWidth * 0.24, 22, worldWidth * 0.47, 170);
-            mountain.fillStyle(0x85977a, 0.9);
-            mountain.fillTriangle(worldWidth * 0.48, 145, worldWidth * 0.75, 8, worldWidth - 15, 145);
-            mountain.fillStyle(0xe2e2d0, 0.8);
-            mountain.fillTriangle(worldWidth * 0.24, 22, worldWidth * 0.31, 70, worldWidth * 0.36, 58);
+            mountain.fillTriangle(0, 178, worldWidth * 0.15, 42, worldWidth * 0.31, 178);
+            mountain.fillTriangle(worldWidth * 0.18, 178, worldWidth * 0.39, 18, worldWidth * 0.61, 178);
+            mountain.fillStyle(0x85977a, 0.92);
+            mountain.fillTriangle(worldWidth * 0.49, 178, worldWidth * 0.72, 48, worldWidth * 0.91, 178);
+            mountain.fillTriangle(worldWidth * 0.78, 178, worldWidth * 0.92, 74, worldWidth, 178);
+            mountain.fillStyle(0xe2e2d0, 0.82);
+            mountain.fillTriangle(worldWidth * 0.39, 18, worldWidth * 0.44, 61, worldWidth * 0.49, 48);
+            mountain.fillTriangle(worldWidth * 0.15, 42, worldWidth * 0.2, 78, worldWidth * 0.25, 68);
             mountain.setDepth(1);
 
             for (const [x, y] of trees) {
@@ -673,7 +685,8 @@ export function IsometricGame(props: Props) {
             const walking = length > 0.12;
             if (walking) this.walkClock += delta;
             const walkFrame = walking ? 1 + (Math.floor(this.walkClock / 170) % 2) : 0;
-            setRiverMixRef.current((this.gridY - (rows - 2.6)) / 1.6);
+            const riverCenterX = columns * (0.72 - 0.22 * (this.gridY / Math.max(rows, 1)) + Math.sin((this.gridY / Math.max(rows, 1)) * Math.PI) * 0.05);
+            setRiverMixRef.current(1 - Math.min(1, Math.abs(this.gridX - riverCenterX) / 1.4));
             this.player.setPosition(point.x, point.y + (length > 0 ? Math.sin(_time / 75) * 2 : 0));
             this.player.setTexture(`citizen-${this.facing}-${walkFrame}`);
             this.player.setDepth(point.y + 15);
