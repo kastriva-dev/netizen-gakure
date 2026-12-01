@@ -296,6 +296,7 @@ export function IsometricGame(props: Props) {
           private moon!: Phaser.GameObjects.Arc;
           private nightOverlay!: Phaser.GameObjects.Rectangle;
           private lastSkyUpdate = 0;
+          private weatherClouds: Phaser.GameObjects.Graphics[] = [];
           private rainDrops: Phaser.GameObjects.Line[] = [];
           private localBubble: Phaser.GameObjects.Text | null = null;
           private remoteActors = new Map<string, { sprite: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bubble: Phaser.GameObjects.Text | null; targetX: number; targetY: number; direction: string; moving: boolean; walkClock: number; name: string }>();
@@ -323,6 +324,19 @@ export function IsometricGame(props: Props) {
               .setOrigin(0)
               .setDepth(worldHeight + 100)
               .setBlendMode(Phaser.BlendModes.MULTIPLY);
+            this.weatherClouds = Array.from({ length: 3 }, (_, index) => {
+              const cloud = this.add.graphics();
+              cloud.fillStyle(0xdfe6d7, 0.9);
+              cloud.fillEllipse(0, 10, 78, 22);
+              cloud.fillCircle(-22, 8, 12);
+              cloud.fillCircle(-5, 1, 16);
+              cloud.fillCircle(15, 6, 14);
+              cloud.fillCircle(28, 11, 10);
+              cloud.fillStyle(0xf4f0e5, 0.36);
+              cloud.fillEllipse(-4, 2, 34, 8);
+              cloud.setPosition(worldWidth * (0.14 + index * 0.34), 68 + (index % 2) * 38).setDepth(5).setAlpha(0);
+              return cloud;
+            });
             this.rainDrops = Array.from({ length: 42 }, () => this.add.line(
               Math.random() * worldWidth,
               Math.random() * worldHeight,
@@ -412,7 +426,14 @@ export function IsometricGame(props: Props) {
           }
 
           private updateWeather(now: number, delta: number) {
-            const raining = Math.floor(now / WORLD_DAY_MS) % 4 === 2;
+            const weatherCycle = Math.floor(now / WORLD_DAY_MS) % 4;
+            const raining = weatherCycle === 2;
+            const cloudAlpha = weatherCycle === 1 || weatherCycle === 3 ? 0.82 : raining ? 0.55 : 0;
+            for (const cloud of this.weatherClouds) {
+              const nextX = cloud.x + delta * 0.008;
+              cloud.setPosition(nextX > worldWidth + 45 ? -45 : nextX, cloud.y);
+              if (Math.abs(cloud.alpha - cloudAlpha) > 0.02) cloud.setAlpha(cloudAlpha);
+            }
             for (const drop of this.rainDrops) {
               if (drop.visible !== raining) drop.setVisible(raining);
               if (!raining) continue;
