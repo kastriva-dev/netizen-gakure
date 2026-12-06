@@ -93,35 +93,61 @@ function makePerson(appearance: Appearance, name: string) {
   const hair = new THREE.MeshStandardMaterial({ color: HAIR_COLORS[appearance.hairColor] ?? HAIR_COLORS[0], roughness: 0.9 });
   const outfit = new THREE.MeshStandardMaterial({ color: OUTFIT_COLORS[appearance.outfitColor] ?? OUTFIT_COLORS[0], roughness: 0.9 });
   const shoes = new THREE.MeshStandardMaterial({ color: SHOE_COLORS[appearance.shoes] ?? SHOE_COLORS[0], roughness: 0.92 });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), skin);
-  head.position.y = 1.49;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), skin);
+  head.position.y = 1.56;
   head.castShadow = true;
   group.add(head);
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.23, 0.5, 3, 8), outfit);
-  torso.position.y = 1;
+  const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(0.195, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48), hair);
+  hairMesh.position.y = 1.63;
+  group.add(hairMesh);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.48, 3, 8), outfit);
+  torso.position.y = 1.08;
   torso.castShadow = true;
   group.add(torso);
-  const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.53), hair);
-  hairMesh.position.y = 1.57;
-  group.add(hairMesh);
+  const limbMaterial = new THREE.MeshStandardMaterial({ color: 0x46524a, roughness: 0.88 });
+  const arms: THREE.Group[] = [];
+  const legs: THREE.Group[] = [];
   for (const side of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.38, 2, 6), new THREE.MeshStandardMaterial({ color: 0x445448 }));
-    leg.position.set(side * 0.11, 0.36, 0);
-    leg.castShadow = true;
-    group.add(leg);
-    addBox(group, 0.18, 0.12, 0.31, shoes.color, side * 0.11, 0.08, 0.04);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.34, 2, 6), outfit);
-    arm.position.set(side * 0.3, 1.03, 0);
-    arm.rotation.z = side * -0.16;
-    group.add(arm);
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.17, 1.29, 0);
+    const armStick = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.39, 3, 7), outfit);
+    armStick.position.y = -0.23;
+    armStick.castShadow = true;
+    arm.add(armStick);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), skin);
+    hand.position.y = -0.48;
+    arm.add(hand);
+    group.add(arm); arms.push(arm);
+
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.09, 0.79, 0);
+    const legStick = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.43, 3, 7), limbMaterial);
+    legStick.position.y = -0.27;
+    legStick.castShadow = true;
+    leg.add(legStick);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.25), shoes);
+    shoe.position.set(0, -0.53, 0.045);
+    shoe.castShadow = true;
+    leg.add(shoe);
+    group.add(leg); legs.push(leg);
   }
   const tag = labelSprite(name);
   tag.position.y = 2.35;
   tag.scale.set(4.6, 1.15, 1);
   group.add(tag);
-  group.userData.tag = tag;
-  group.userData.skin = skin;
+  group.userData.walkParts = { arms, legs };
   return group;
+}
+
+function animatePerson(person: THREE.Group, walking: boolean, clock: number) {
+  const parts = person.userData.walkParts as { arms: THREE.Group[]; legs: THREE.Group[] } | undefined;
+  if (!parts) return;
+  const swing = walking ? Math.sin(clock * 10) * 0.62 : 0;
+  parts.arms[0].rotation.x = swing;
+  parts.arms[1].rotation.x = -swing;
+  parts.legs[0].rotation.x = -swing * 0.9;
+  parts.legs[1].rotation.x = swing * 0.9;
+  person.position.y = walking ? Math.max(0, Math.sin(clock * 20)) * 0.035 : 0;
 }
 
 export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { destroy: () => void } {
@@ -213,6 +239,7 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   const plotMatSelected = new THREE.MeshStandardMaterial({ color: 0xe3bd57, transparent: true, opacity: 0.78, roughness: 1, side: THREE.DoubleSide });
   const lotGeometry = new THREE.PlaneGeometry(TILE - 1, TILE - 1);
   const buildingColors = [0xe5d5ae, 0xe2d9c9, 0xd9c8aa, 0xcbd5bc, 0xe2c8b4];
+  const houseObstacles: { x: number; z: number; halfX: number; halfZ: number }[] = [];
   const houseGroup = new THREE.Group(); scene.add(houseGroup);
   for (const plot of options.plots) {
     const col = plot.grid_x - minX;
@@ -229,7 +256,9 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
       const typeId = options.buildings.find((item) => item.plot_id === plot.id)?.building_type_id;
       const type = options.buildingTypes.find((item) => item.id === typeId);
       const house = makeHouse(x, z, buildingColors[(col + row) % buildingColors.length], type?.name);
-      house.scale.setScalar(type?.slug === "balai" || type?.slug === "pasar" ? 1.65 : 1);
+      const scale = type?.slug === "balai" || type?.slug === "pasar" ? 1.65 : 1;
+      house.scale.setScalar(scale);
+      houseObstacles.push({ x, z, halfX: 4.35 * scale, halfZ: 4 * scale });
       houseGroup.add(house);
     }
   }
@@ -241,7 +270,9 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
       if (Math.abs((x + ROAD_STEP / 2) % ROAD_STEP) < ROAD_WIDTH + 12 || Math.abs((z + ROAD_STEP / 2) % ROAD_STEP) < ROAD_WIDTH + 12) continue;
       if (Math.abs(x) < plotCols * TILE * 0.65 && Math.abs(z) < plotRows * TILE * 0.65) continue;
       const house = makeHouse(x, z, buildingColors[Math.abs(Math.floor(x + z)) % buildingColors.length]);
-      house.scale.setScalar(0.82 + (Math.abs(Math.floor(x * 3 + z)) % 4) * 0.08);
+      const scale = 0.82 + (Math.abs(Math.floor(x * 3 + z)) % 4) * 0.08;
+      house.scale.setScalar(scale);
+      houseObstacles.push({ x, z, halfX: 4.35 * scale, halfZ: 4 * scale });
       backgroundHouses.add(house);
     }
   }
@@ -276,7 +307,7 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   playerZ = clamp(playerZ + 7, -CITY_HALF + 8, CITY_HALF - 8);
   player.position.set(playerX, 0, playerZ);
   const remoteGroup = new THREE.Group(); scene.add(remoteGroup);
-  const remoteActors = new Map<string, { group: THREE.Group; targetX: number; targetZ: number }>();
+  const remoteActors = new Map<string, { group: THREE.Group; targetX: number; targetZ: number; moving: boolean; clock: number }>();
   const addBubble = (target: THREE.Group, text: string) => {
     const bubble = labelSprite(text, "#ffffff");
     bubble.scale.set(5, 1.2, 1); bubble.position.set(0, 3, 0); target.add(bubble);
@@ -292,7 +323,11 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   let touchX = 0; let touchY = 0; let running = false; let cameraDistance = 34;
   let frame = 0; let publishClock = 0; let lastPosition = ""; let lastTime = performance.now();
   let movement = { x: 0, z: 0 };
+  let walkClock = 0;
   const keys = new Set<string>();
+  const collidesWithHouse = (x: number, z: number) => houseObstacles.some((obstacle) =>
+    Math.abs(x - obstacle.x) < obstacle.halfX + 0.48 && Math.abs(z - obstacle.z) < obstacle.halfZ + 0.48,
+  );
   const resize = () => {
     const rect = container.getBoundingClientRect();
     const width = Math.max(1, rect.width); const height = Math.max(1, rect.height);
@@ -347,10 +382,15 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
     movement = magnitude > 0.08 ? { x: xInput / magnitude, z: zInput / magnitude } : { x: 0, z: 0 };
     const speed = running || keys.has("shift") ? 8.2 : 4.8;
     if (magnitude > 0.08) {
-      playerX = clamp(playerX + movement.x * speed * dt, -CITY_HALF + 8, CITY_HALF - 8);
-      playerZ = clamp(playerZ + movement.z * speed * dt, -CITY_HALF + 8, CITY_HALF - 8);
+      const nextX = clamp(playerX + movement.x * speed * dt, -CITY_HALF + 8, CITY_HALF - 8);
+      const nextZ = clamp(playerZ + movement.z * speed * dt, -CITY_HALF + 8, CITY_HALF - 8);
+      // Gerak per sumbu membuat pemain tetap bisa meluncur di sepanjang dinding rumah.
+      if (!collidesWithHouse(nextX, playerZ)) playerX = nextX;
+      if (!collidesWithHouse(playerX, nextZ)) playerZ = nextZ;
+      walkClock += dt;
       player.rotation.y = Math.atan2(movement.x, movement.z);
-      player.position.set(playerX, Math.abs(Math.sin(now / 95)) * 0.045, playerZ);
+      player.position.set(playerX, 0, playerZ);
+      animatePerson(player, true, walkClock);
       publishClock += dt;
       if (publishClock > 0.12) {
         publishClock = 0;
@@ -359,14 +399,19 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
         const signature = `${playerX.toFixed(1)}|${playerZ.toFixed(1)}|${direction}`;
         if (signature !== lastPosition) { lastPosition = signature; publish(direction, true); }
       }
-    } else if (lastPosition) {
-      publish("down", false); lastPosition = "";
+    } else {
+      animatePerson(player, false, walkClock);
+      if (lastPosition) { publish("down", false); lastPosition = ""; }
     }
     const behind = new THREE.Vector3(-movement.x * 3, 0, 1 + movement.z * 0.2).normalize();
     const cameraTarget = new THREE.Vector3(playerX + behind.x * cameraDistance * 0.68, cameraDistance * 0.72, playerZ + behind.z * cameraDistance);
     camera.position.lerp(cameraTarget, 1 - Math.exp(-dt * 3.5));
     camera.lookAt(playerX, 0.85, playerZ);
-    for (const actor of remoteActors.values()) actor.group.position.lerp(new THREE.Vector3(actor.targetX, 0, actor.targetZ), 0.1);
+    for (const actor of remoteActors.values()) {
+      actor.group.position.lerp(new THREE.Vector3(actor.targetX, 0, actor.targetZ), 0.1);
+      actor.clock += dt;
+      animatePerson(actor.group, actor.moving, actor.clock);
+    }
     for (const car of traffic) {
       car.offset += car.speed * dt;
       if (car.offset > CITY_HALF) car.offset = -CITY_HALF;
@@ -401,11 +446,15 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
         if (!actor) {
           const group = makePerson(appearanceFromHash(remote.appearance), remote.name);
           remoteGroup.add(group);
-          actor = { group, targetX: 0, targetZ: 0 };
+          actor = { group, targetX: 0, targetZ: 0, moving: false, clock: 0 };
           remoteActors.set(remote.key, actor);
         }
         actor.targetX = clamp(remote.x, 0, 1) * CITY_HALF * 2 - CITY_HALF;
         actor.targetZ = clamp(remote.y, 0, 1) * CITY_HALF * 2 - CITY_HALF;
+        actor.moving = remote.moving;
+        const dx = remote.direction.includes("right") ? 1 : remote.direction.includes("left") ? -1 : 0;
+        const dz = remote.direction.includes("down") ? 1 : remote.direction.includes("up") ? -1 : 0;
+        if (dx || dz) actor.group.rotation.y = Math.atan2(dx, dz);
       }
     },
     applyRemoteEmote(key, emote) { const actor = remoteActors.get(key); if (actor) addBubble(actor.group, emote); },
