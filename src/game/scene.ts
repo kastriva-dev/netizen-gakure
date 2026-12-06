@@ -262,16 +262,16 @@ export function createWorldSceneClass(Phaser: typeof PhaserNS, ctx: SceneContext
       const paintCar = (color: number) => {
         const sprite = this.add.container(0, 0);
         const car = this.add.graphics();
-        car.fillStyle(0x24302c, 0.24); car.fillEllipse(1, 5, 44, 24);
+        car.fillStyle(0x24302c, 0.22); car.fillEllipse(1, 5, 56, 31);
         car.fillStyle(0x202422, 1);
-        car.fillRoundedRect(-17, -12, 10, 5, 2); car.fillRoundedRect(8, -12, 10, 5, 2);
-        car.fillRoundedRect(-17, 7, 10, 5, 2); car.fillRoundedRect(8, 7, 10, 5, 2);
-        car.fillStyle(color, 1); car.fillRoundedRect(-20, -10, 40, 20, 6);
-        car.fillStyle(0xffffff, 0.14); car.fillRoundedRect(-17, -8, 33, 4, 3);
-        car.fillStyle(0x243b42, 1); car.fillRoundedRect(-7, -8, 14, 16, 4);
-        car.fillStyle(0x9cc5c8, 0.88); car.fillRoundedRect(-5, -6, 10, 12, 3);
-        car.fillStyle(0xfff0b0, 1); car.fillRoundedRect(16, -7, 3, 4, 1); car.fillRoundedRect(16, 3, 3, 4, 1);
-        car.fillStyle(0xe96d53, 1); car.fillRoundedRect(-19, -7, 3, 4, 1); car.fillRoundedRect(-19, 3, 3, 4, 1);
+        car.fillRoundedRect(-22, -14, 10, 6, 2); car.fillRoundedRect(12, -14, 10, 6, 2);
+        car.fillRoundedRect(-22, 8, 10, 6, 2); car.fillRoundedRect(12, 8, 10, 6, 2);
+        car.fillStyle(color, 1); car.fillRoundedRect(-25, -12, 50, 24, 7);
+        car.fillStyle(0xffffff, 0.14); car.fillRoundedRect(-21, -10, 42, 4, 3);
+        car.fillStyle(0x243b42, 1); car.fillRoundedRect(-10, -9, 21, 18, 5);
+        car.fillStyle(0x9cc5c8, 0.88); car.fillRoundedRect(-7, -7, 15, 14, 4);
+        car.fillStyle(0xfff0b0, 1); car.fillRoundedRect(22, -8, 3, 5, 1); car.fillRoundedRect(22, 3, 3, 5, 1);
+        car.fillStyle(0xe96d53, 1); car.fillRoundedRect(-25, -8, 3, 5, 1); car.fillRoundedRect(-25, 3, 3, 5, 1);
         sprite.add(car);
         return sprite;
       };

@@ -24,13 +24,16 @@ function isoDiamond(g: PhaserNS.GameObjects.Graphics) {
 function drawBuildingBody(g: PhaserNS.GameObjects.Graphics, opts: {
   wall: number; roof: number; width?: number; height?: number; door?: number; glow?: boolean;
 }) {
-  const w = opts.width ?? 40;
-  const h = opts.height ?? 27;
+  const w = opts.width ?? 60;
+  const h = opts.height ?? 48;
+  const roofRise = Math.max(28, h * 0.78);
+  const doorWidth = Math.max(9, Math.round(w * 0.28));
+  const doorHeight = Math.min(h - 8, Math.max(16, Math.round(h * 0.84)));
   g.fillStyle(0x26332e, 0.18);
   g.fillEllipse(0, h + 3, w + 16, 14);
   // Atap isometrik.
   g.fillStyle(opts.roof, 1);
-  g.fillPoints([{ x: 0, y: -h - 6 }, { x: w / 2 + 8, y: -8 }, { x: 0, y: 6 - h * 0.25 }, { x: -w / 2 - 8, y: -8 }], true);
+  g.fillPoints([{ x: 0, y: -roofRise }, { x: w / 2 + 8, y: -8 }, { x: 0, y: 6 - h * 0.25 }, { x: -w / 2 - 8, y: -8 }], true);
   // Dinding depan.
   g.fillStyle(opts.wall, 1);
   g.fillRect(-w / 2, -8, w, h);
@@ -39,10 +42,10 @@ function drawBuildingBody(g: PhaserNS.GameObjects.Graphics, opts: {
   g.fillPoints([{ x: w / 2, y: -8 }, { x: w / 2 + 8, y: -13 }, { x: w / 2 + 8, y: -13 + h }, { x: w / 2, y: -8 + h }], true);
   // Pintu & jendela.
   g.fillStyle(opts.door ?? 0x785b3f, 1);
-  g.fillRect(-5, h - 24, 10, 16);
+  g.fillRoundedRect(-doorWidth / 2, h - 8 - doorHeight, doorWidth, doorHeight, 2);
   g.fillStyle(0x739697, 1);
-  g.fillRect(-w / 2 + 5, 0, 7, 7);
-  g.fillRect(w / 2 - 12, 0, 7, 7);
+  g.fillRect(-w / 2 + 8, 0, 10, 11);
+  g.fillRect(w / 2 - 18, 0, 10, 11);
 }
 
 function shadeColor(color: number, factor: number): number {
@@ -71,6 +74,7 @@ export function drawWorld(
   // Semua permukaan datar tetap di bawah aktor. Urutan berbasis y hanya dipakai
   // antar-tile; tanah di baris depan tidak boleh menutupi mobil atau pemain.
   const groundDepth = (y: number, layer = 0) => -1000 + y * 0.001 + layer * 0.01;
+  const roadDepth = groundDepth(layout.worldHeight, 3);
 
   // Latar langit-datar.
   const background = scene.add.graphics().setDepth(-2000);
@@ -134,56 +138,38 @@ export function drawWorld(
     g.setDepth(groundDepth(point.y, 1));
   }
 
-  // Jalan berbasis tile isometrik: aspal rapi mengikuti grid, trotoar hanya
-  // pada tepi yang berbatasan dengan non-jalan, garis tengah selaras arah jalan.
-  const ROAD_EDGES = [
-    { dx: 1, dy: 0, a: { x: TILE_W / 2, y: 0 }, b: { x: 0, y: TILE_H / 2 } },
-    { dx: 0, dy: 1, a: { x: 0, y: TILE_H / 2 }, b: { x: -TILE_W / 2, y: 0 } },
-    { dx: -1, dy: 0, a: { x: -TILE_W / 2, y: 0 }, b: { x: 0, y: -TILE_H / 2 } },
-    { dx: 0, dy: -1, a: { x: 0, y: -TILE_H / 2 }, b: { x: TILE_W / 2, y: 0 } },
-  ];
-  const nearestRoadSegment = (x: number, y: number) => {
-    const point = pointAt(x, y);
-    let bestDistance = Number.POSITIVE_INFINITY;
-    let bestAngle = 0;
-    for (const route of layout.roadRoutes) {
-      for (let i = 0; i < route.length - 1; i++) {
-        const from = route[i]; const to = route[i + 1];
-        const dx = to.x - from.x; const dy = to.y - from.y;
-        const ratio = Math.min(1, Math.max(0, ((point.x - from.x) * dx + (point.y - from.y) * dy) / (dx * dx + dy * dy)));
-        const distance = Math.hypot(point.x - (from.x + dx * ratio), point.y - (from.y + dy * ratio));
-        if (distance < bestDistance) { bestDistance = distance; bestAngle = Math.atan2(dy, dx); }
+  // Jalan berupa pita kontinu, bukan kumpulan ubin berbentuk belah ketupat.
+  // Trotoar dan aspal mengikuti geometri rute yang sama, sehingga persimpangan
+  // menyatu dan mobil tetap berada di permukaan yang bisa dilalui.
+  const roadBase = scene.add.graphics().setDepth(roadDepth);
+  const strokeRoute = (graphics: PhaserNS.GameObjects.Graphics, route: { x: number; y: number }[]) => {
+    if (route.length < 2) return;
+    graphics.beginPath();
+    graphics.moveTo(route[0].x, route[0].y);
+    for (let index = 1; index < route.length; index++) graphics.lineTo(route[index].x, route[index].y);
+    graphics.strokePath();
+  };
+  for (const route of layout.roadRoutes) {
+    roadBase.lineStyle(66, 0x777565, 0.22);
+    strokeRoute(roadBase, route);
+    roadBase.lineStyle(60, 0xb9ab8a, 1);
+    strokeRoute(roadBase, route);
+    roadBase.lineStyle(52, 0x494e47, 1);
+    strokeRoute(roadBase, route);
+
+    // Garis tengah kuning dibuat sebagai marka terputus-putus yang rapi.
+    for (let index = 0; index < route.length - 1; index++) {
+      const from = route[index]; const to = route[index + 1];
+      const dx = to.x - from.x; const dy = to.y - from.y;
+      const length = Math.hypot(dx, dy);
+      const ux = dx / length; const uy = dy / length;
+      for (let distance = 18; distance < length - 10; distance += 34) {
+        const start = distance;
+        const end = Math.min(distance + 15, length - 5);
+        roadBase.lineStyle(2, 0xf2cd68, 0.9);
+        roadBase.lineBetween(from.x + ux * start, from.y + uy * start, from.x + ux * end, from.y + uy * end);
       }
     }
-    return { distance: bestDistance, angle: bestAngle };
-  };
-  for (let y = 0; y < layout.rows; y++) for (let x = 0; x < layout.columns; x++) {
-    if (!layout.roadTiles.has(key(x, y))) continue;
-    const point = pointAt(x, y);
-    // Aspal berhenti di badan sungai dan dilanjutkan oleh dek jembatan.
-    if (layout.waterTiles.has(key(x, y)) && layout.bridges.some((b) => Math.hypot(b.x - point.x, b.y - point.y) < 62)) continue;
-    const g = scene.add.graphics({ x: point.x, y: point.y });
-    const variant = (x * 13 + y * 7) % 4;
-    g.fillStyle([0x494e47, 0x4b504a, 0x474c45, 0x4a4f48][variant], 1);
-    isoDiamond(g);
-    g.fillPath();
-    for (const edge of ROAD_EDGES) {
-      if (layout.roadTiles.has(key(x + edge.dx, y + edge.dy))) continue;
-      // Trotoar + garis tepi.
-      g.lineStyle(6, 0xb9ab8a, 1);
-      g.lineBetween(edge.a.x, edge.a.y, edge.b.x, edge.b.y);
-      g.lineStyle(1.6, 0xe8e6d8, 0.85);
-      g.lineBetween(edge.a.x, edge.a.y, edge.b.x, edge.b.y);
-    }
-    // Garis putus-putus di sumbu jalan.
-    const center = nearestRoadSegment(x, y);
-    if (center.distance < 7 && (x + y) % 2 === 0) {
-      const dashDX = Math.cos(center.angle) * 8;
-      const dashDY = Math.sin(center.angle) * 8;
-      g.lineStyle(2, 0xf2cd68, 0.85);
-      g.lineBetween(-dashDX, -dashDY, dashDX, dashDY);
-    }
-    g.setDepth(groundDepth(point.y, 2));
   }
 
   // Zebra cross di persimpangan arteri dan jalan lingkungan.
@@ -203,7 +189,7 @@ export function drawWorld(
         const tangentLength = Math.hypot(sx, sy);
         const tx = sx / tangentLength; const ty = sy / tangentLength;
         const nx = -ty; const ny = tx;
-        const stripes = scene.add.graphics().setDepth(groundDepth(py, 3));
+        const stripes = scene.add.graphics().setDepth(roadDepth + 0.01);
         stripes.lineStyle(3, 0xf0ecdc, 0.88);
         for (let offset = -18; offset <= 18; offset += 9) {
           stripes.lineBetween(px + tx * offset - nx * 20, py + ty * offset - ny * 20, px + tx * offset + nx * 20, py + ty * offset + ny * 20);
@@ -216,7 +202,7 @@ export function drawWorld(
   // balok sisi, dan sandaran agar terbaca sebagai struktur penyeberangan.
   for (const bridgePoint of layout.bridges) {
     const bridge = scene.add.graphics({ x: bridgePoint.x, y: bridgePoint.y })
-      .setRotation(bridgePoint.angle).setDepth(groundDepth(bridgePoint.y, 4));
+      .setRotation(bridgePoint.angle).setDepth(roadDepth + 0.02);
     bridge.fillStyle(0x26332e, 0.24);
     bridge.fillRoundedRect(-70, -18, 140, 48, 6);
     // Abutmen batu di kedua ujung.
@@ -288,9 +274,11 @@ export function drawWorld(
     const building = layout.buildingsByTile.get(key(tx, ty));
     const underConstruction = layout.constructionSet.has(plot.id);
     if (building) {
-      const house = scene.add.graphics({ x: point.x, y: point.y - 17 });
       const type = typesById.get(building.building_type_id);
-      if (type?.slug === "taman-lentera") {
+      const isGarden = type?.slug === "taman-lentera";
+      const houseHeight = isGarden ? 27 : 56;
+      const house = scene.add.graphics({ x: point.x, y: point.y - (isGarden ? 17 : houseHeight - 8) });
+      if (isGarden) {
         house.fillStyle(0x624b37, 0.2); house.fillEllipse(0, 29, 54, 18);
         house.fillStyle(0x6f8b60, 1); house.fillEllipse(0, 15, 48, 24);
         house.fillStyle(0x9b8866, 1); house.fillRect(-22, 10, 44, 5);
@@ -303,6 +291,8 @@ export function drawWorld(
         drawBuildingBody(house, {
           wall: 0xf2e6c7,
           roof: building.owner_id === plot.owner_id ? 0xd6ad55 : 0xa95e45,
+          width: 64,
+          height: houseHeight,
         });
       }
       house.setDepth(point.y + 8);
