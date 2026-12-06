@@ -20,6 +20,8 @@ type Props = {
   population: number | null;
   profile: { id: string; character_name: string; level: number; profession_id: string | null } | null;
   professionName: string | null;
+  professionSlug: string | null;
+  jobs: { id: string; name: string; reward_wgc: number; cooldown_seconds: number }[];
   wallets: { currency: string; balance: number }[];
   claimedPlotId: string | null;
   announcement: { title: string; body: string } | null;
@@ -42,6 +44,8 @@ export function WorldMap({
   population,
   profile,
   professionName,
+  professionSlug,
+  jobs,
   wallets,
   claimedPlotId,
   announcement,
@@ -103,8 +107,11 @@ export function WorldMap({
             claimedPlotId={claimedPlotId}
             characterName={profile?.character_name ?? "Penjelajah"}
             professionName={professionName}
+            professionSlug={professionSlug}
+            jobs={jobs}
             level={profile?.level ?? 1}
             wgc={wgc}
+            gem={gem}
             announcement={displayedAnnouncement}
             onSelectPlot={setSelectedPlot}
           /> : <div className="world-empty"><span>⌂</span><b>Belum ada petak di distrik ini</b><small>Jalankan seed data untuk menyiapkan peta awal.</small></div>}

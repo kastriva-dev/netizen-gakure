@@ -28,7 +28,8 @@ export default async function MapPage() {
     supabase.from("starter_claims").select("plot_id").eq("user_id", user.id).maybeSingle(),
   ]) : [{ data: null }, { data: [] }, { data: null }];
   const professionId = profileResult.data?.profession_id;
-  const professionResult = professionId ? await supabase.from("professions").select("name").eq("id", professionId).maybeSingle() : { data: null };
+  const professionResult = professionId ? await supabase.from("professions").select("name,slug").eq("id", professionId).maybeSingle() : { data: null };
+  const jobsResult = professionId ? await supabase.from("jobs").select("id,name,reward_wgc,cooldown_seconds").eq("profession_id", professionId).eq("active", true) : { data: [] };
 
   return <WorldMap
     districts={districtResult.data ?? []}
@@ -39,6 +40,8 @@ export default async function MapPage() {
     population={typeof populationResult.data === "number" ? populationResult.data : null}
     profile={profileResult.data}
     professionName={professionResult.data?.name ?? null}
+    professionSlug={professionResult.data?.slug ?? null}
+    jobs={jobsResult.data ?? []}
     wallets={walletResult.data ?? []}
     claimedPlotId={claimResult.data?.plot_id ?? null}
     announcement={announcementResult.data}

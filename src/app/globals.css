@@ -139,3 +139,76 @@
   .world-dock{width:calc(100% - 20px);max-width:360px}
   .world-dock a{font-size:10px}
 }
+
+/* === Tahap 4: minimap, chat, toast, panel menu, studio karakter, mobile run === */
+.game-minimap{position:absolute;z-index:3;right:16px;bottom:112px;padding:6px;border:1px solid #d9d2bb;border-radius:14px;background:#fff9e9d9;box-shadow:0 3px 12px #35352518;pointer-events:none}
+.minimap{display:block}
+.minimap-lot{fill:#c1d0a5}
+.minimap-lot.owned{fill:#7fa36b}
+.minimap-poi{fill:#d6ad55}
+.minimap-player{fill:#174c36;stroke:#fff9e9;stroke-width:1.2}
+.game-toasts{position:absolute;z-index:6;left:50%;top:86px;display:grid;gap:6px;max-width:min(360px,calc(100% - 32px));transform:translateX(-50%);pointer-events:none}
+.game-toast{padding:9px 14px;border-radius:12px;background:#fff9ecf0;border:1px solid #e7ddc2;color:#26332e;font-size:11px;font-weight:600;box-shadow:0 4px 16px #3d3b2e26;text-align:center}
+.game-toast.success{background:#e6f0dd;border-color:#a9c48f;color:#24513a}
+.game-toast.error{background:#f8e3da;border-color:#dfa288;color:#8b2c23}
+.game-panel{width:min(440px,calc(100% - 32px));max-height:82%;overflow:auto}
+.game-tabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:14px}
+.game-tabs button{padding:7px 11px;border:1px solid #e4dcc5;border-radius:9px;background:#fffdf5;color:#52604f;font-size:11px;font-weight:700;cursor:pointer}
+.game-tabs button.active{background:#174c36;border-color:#174c36;color:#f4f0e5}
+.game-tabs button.active:hover{background:#174c36}
+.game-studio>small,.game-missions>small,.game-online>small,.game-settings>small{display:block;margin-bottom:10px;color:#55745c;font-size:9px;font-weight:800;letter-spacing:1px}
+.studio-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.studio-field{display:grid;gap:4px}
+.studio-field small{color:#6b7263;font-size:10px}
+.studio-field select{padding:8px;border:1px solid #d9d2bb;border-radius:8px;background:#fffdf5;color:#26332e;font-size:11px}
+.game-missions{display:grid;gap:7px}
+.mission{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 11px;border-radius:10px;background:#f2ecd8;font-size:11px;color:#4a5346}
+.mission.done{background:#e2eed4;color:#2c5c3f}
+.mission b{font-size:10px}
+.mission-note{margin:4px 0 0;font-size:10px!important;color:#8a8a76!important}
+.game-online{display:grid;gap:7px}
+.game-online p{margin:0;font-size:11px}
+.online-row{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:#f2ecd8;font-size:12px}
+.online-row b{flex:1}
+.online-row button{padding:5px 9px;font-size:10px}
+.online-dot{width:8px;height:8px;border-radius:50%;background:#4d9a6a}
+.game-settings{display:grid;gap:10px}
+.setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:#4a5346}
+.setting-row input{width:150px;accent-color:#174c36}
+.game-chat{position:absolute;z-index:5;left:16px;bottom:56px;display:flex;flex-direction:column;gap:6px;width:min(300px,calc(100% - 32px));padding:10px;border:1px solid #e7ddc2;border-radius:16px;background:#fff9ecf2;box-shadow:0 8px 26px #3d3b2e2b}
+.game-chat-log{display:grid;gap:5px;max-height:150px;overflow:auto}
+.game-chat-log p{margin:0;font-size:11px;color:#4a5346;overflow-wrap:anywhere}
+.game-chat-log p b{display:block;color:#174c36;font-size:9px}
+.game-chat-log p.self b{color:#9a7525}
+.game-chat-empty{color:#9a9a86!important;font-style:italic}
+.game-chat-input{display:flex;gap:6px}
+.game-chat-input input{flex:1;min-width:0;padding:8px 10px;border:1px solid #d9d2bb;border-radius:9px;background:#fffdf5;font-size:11px}
+.game-chat-input button{width:36px;border:0;border-radius:9px;background:#174c36;color:#f4f0e5;cursor:pointer}
+.game-working{position:absolute;z-index:5;left:50%;bottom:58px;padding:9px 16px;border-radius:12px;background:#174c36ee;color:#f4f0e5;font-size:11px;font-weight:700;transform:translateX(-50%);pointer-events:none}
+.mobile-game-actions{display:flex;align-items:flex-end;gap:10px}
+.game-run{display:grid;place-items:center;width:52px;height:52px;border:1px solid #e6d6ad;border-radius:50%;background:#493522bd;color:#f5e6c7;font-size:20px;font-weight:900;touch-action:none}
+.game-run small{font-size:6px;letter-spacing:.5px}
+.game-run.active{background:#d6ad55;color:#332911}
+@media(max-width:760px){
+  .game-minimap{right:8px;bottom:auto;top:150px;padding:5px 6px;opacity:.94}
+  .minimap{max-width:110px;height:auto;transform:none}
+  .game-toasts{top:auto;bottom:calc(240px + env(safe-area-inset-bottom))}
+  .game-chat{left:8px;bottom:calc(240px + env(safe-area-inset-bottom));width:min(280px,calc(100% - 16px))}
+  .game-chat-log{max-height:104px}
+  .studio-grid{gap:7px}
+  .game-working{bottom:calc(240px + env(safe-area-inset-bottom))}
+}
+
+/* Miniatur distrik mengikuti kontur peta dan menampilkan jalan, sungai, serta POI. */
+.game-minimap::before{display:block;margin:0 0 3px 2px;color:#69735d;content:"PETA DISTRIK";font-size:6px;font-weight:800;letter-spacing:1px}
+.minimap-ground{fill:#aebf97;stroke:#809273;stroke-width:.8}
+.minimap-lot{fill:#cbd8b2;stroke:#879779;stroke-width:.28}
+.minimap-lot.owned{fill:#8ca878;stroke:#637b5a}
+.minimap-river-bank{fill:none;stroke:#b8ac8a;stroke-width:4.4;stroke-linecap:round;stroke-linejoin:round}
+.minimap-river{fill:none;stroke:#6e9d98;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.minimap-road-edge{fill:none;stroke:#d0c2a2;stroke-width:4.8;stroke-linecap:round;stroke-linejoin:round}
+.minimap-road{fill:none;stroke:#4c5149;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.minimap-road-center{fill:none;stroke:#f0d37e;stroke-width:.45;stroke-dasharray:1.2 1.4;stroke-linecap:round}
+.minimap-bridge{stroke:#9c7650;stroke-width:2.6;stroke-linecap:round}
+.minimap-poi{fill:#d6ad55;stroke:#fff8e8;stroke-width:.55}
+.minimap-player{fill:#174c36;stroke:#fff9e9;stroke-width:1;filter:drop-shadow(0 0 1px #26332e)}
