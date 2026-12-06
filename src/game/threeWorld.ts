@@ -395,6 +395,7 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   playerX = clamp(playerX + 7, -CITY_HALF + 8, CITY_HALF - 8);
   playerZ = clamp(playerZ + 7, -CITY_HALF + 8, CITY_HALF - 8);
   player.position.set(playerX, 0, playerZ);
+  options.setPlayerPos((playerX + CITY_HALF) / (CITY_HALF * 2), (playerZ + CITY_HALF) / (CITY_HALF * 2));
   const remoteGroup = new THREE.Group(); scene.add(remoteGroup);
   const remoteActors = new Map<string, { group: THREE.Group; targetX: number; targetZ: number; moving: boolean; clock: number }>();
   const addBubble = (target: THREE.Group, text: string) => {

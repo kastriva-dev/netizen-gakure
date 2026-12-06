@@ -29,6 +29,7 @@ import type {
 } from "@/game/types";
 import { EMOTE_SET } from "@/game/types";
 import { Minimap } from "@/components/Minimap";
+import { CityMinimap } from "@/components/CityMinimap";
 
 type Props = {
   districtName: string;
@@ -634,6 +635,8 @@ export function IsometricGame(props: Props) {
         pois={minimapLayout?.pois ?? []}
       />
     </div>
+
+    {worldMode === "3d" && !navigationOpen && <CityMinimap plots={props.plots} buildings={props.buildings} playerPos={playerPos} />}
 
     <div className="game-tools">
       <button className="game-mode-toggle" type="button" aria-label={worldMode === "3d" ? "Beralih ke peta isometrik" : "Beralih ke dunia 3D"} onClick={() => setWorldMode((mode) => mode === "3d" ? "2.5d" : "3d")}>{worldMode === "3d" ? "2D" : "3D"}</button>
