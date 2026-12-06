@@ -75,9 +75,9 @@ function makeHouse(x: number, z: number, color: number, name?: string) {
   addBox(group, 0.15, 0.2, 7.8, 0xeee1c6, -4.02, 4.44, 0);
   addBox(group, 0.15, 0.2, 7.8, 0xeee1c6, 4.02, 4.44, 0);
   const leftRoof = addBox(group, 4.8, 0.32, 8.5, 0x9f5943, -2.05, 4.7, 0);
-  leftRoof.rotation.z = -0.48;
+  leftRoof.rotation.z = 0.48;
   const rightRoof = addBox(group, 4.8, 0.32, 8.5, 0x9f5943, 2.05, 4.7, 0);
-  rightRoof.rotation.z = 0.48;
+  rightRoof.rotation.z = -0.48;
   addBox(group, 0.7, 2.4, 0.8, 0x8a8070, -2.8, 5, -2.25);
   if (name) {
     const plaque = labelSprite(name);
