@@ -20,8 +20,8 @@ type ThreeWorldOptions = {
   onReady: () => void;
 };
 
-const TILE = 18;
-const ROAD_STEP = TILE * 6;
+const TILE = 28;
+const ROAD_STEP = TILE * 4;
 const ROAD_WIDTH = 13;
 const CITY_HALF = 360;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -213,9 +213,11 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   };
   addLaneDashes(verticalDashes, new THREE.BoxGeometry(0.16, 0.025, 6));
   addLaneDashes(horizontalDashes, new THREE.BoxGeometry(6, 0.025, 0.16));
+  const distanceToStreet = (value: number) => Math.abs(value - Math.round(value / ROAD_STEP) * ROAD_STEP);
   for (let x = -CITY_HALF + 36; x < CITY_HALF; x += 72) {
     for (let z = -CITY_HALF + 36; z < CITY_HALF; z += 72) {
-      if (Math.abs(x % ROAD_STEP) < 18 && Math.abs(z % ROAD_STEP) < 18) continue;
+      // Pohon hanya di ruang hijau; singkirkan dari badan jalan dan bahu jalan.
+      if (distanceToStreet(x) < ROAD_WIDTH / 2 + 7 || distanceToStreet(z) < ROAD_WIDTH / 2 + 7) continue;
       const treeGroup = new THREE.Group();
       treeGroup.position.set(x, 0, z);
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 2.4, 6), new THREE.MeshStandardMaterial({ color: 0x73573b, roughness: 1 }));
@@ -267,7 +269,7 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   const backgroundHouses = new THREE.Group(); scene.add(backgroundHouses);
   for (let x = -CITY_HALF + 45; x <= CITY_HALF - 45; x += 72) {
     for (let z = -CITY_HALF + 45; z <= CITY_HALF - 45; z += 72) {
-      if (Math.abs((x + ROAD_STEP / 2) % ROAD_STEP) < ROAD_WIDTH + 12 || Math.abs((z + ROAD_STEP / 2) % ROAD_STEP) < ROAD_WIDTH + 12) continue;
+      if (distanceToStreet(x) < ROAD_WIDTH / 2 + 8 || distanceToStreet(z) < ROAD_WIDTH / 2 + 8) continue;
       if (Math.abs(x) < plotCols * TILE * 0.65 && Math.abs(z) < plotRows * TILE * 0.65) continue;
       const house = makeHouse(x, z, buildingColors[Math.abs(Math.floor(x + z)) % buildingColors.length]);
       const scale = 0.82 + (Math.abs(Math.floor(x * 3 + z)) % 4) * 0.08;
@@ -275,6 +277,85 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
       houseObstacles.push({ x, z, halfX: 4.35 * scale, halfZ: 4 * scale });
       backgroundHouses.add(house);
     }
+  }
+
+  const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x71634b, roughness: 0.96 });
+  const wireMaterial = new THREE.MeshStandardMaterial({ color: 0x343a36, roughness: 0.9, metalness: 0.22 });
+  const insulatorMaterial = new THREE.MeshStandardMaterial({ color: 0xd6d1c1, roughness: 0.56 });
+  const utilityGroup = new THREE.Group(); scene.add(utilityGroup);
+  const addPole = (x: number, z: number, rotate: number, lampDirection: number) => {
+    if (houseObstacles.some((obstacle) => Math.abs(x - obstacle.x) < obstacle.halfX + 0.4 && Math.abs(z - obstacle.z) < obstacle.halfZ + 0.4)) return;
+    const pole = new THREE.Group();
+    pole.position.set(x, 0, z);
+    pole.rotation.y = rotate;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 7.2, 8), poleMaterial);
+    shaft.position.y = 3.6; shaft.castShadow = true; pole.add(shaft);
+    const crossarm = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.18, 0.24), poleMaterial);
+    crossarm.position.y = 6.45; crossarm.castShadow = true; pole.add(crossarm);
+    for (const side of [-1, 1]) {
+      const insulator = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.34, 8), insulatorMaterial);
+      insulator.position.set(side * 0.76, 6.69, 0); pole.add(insulator);
+    }
+    const lampArm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.13), poleMaterial);
+    lampArm.position.set(lampDirection * 1.05, 5.75, 0); pole.add(lampArm);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.2, 0.42), new THREE.MeshStandardMaterial({ color: 0xf0d88c, emissive: 0xc49a37, emissiveIntensity: 0.45, roughness: 0.45 }));
+    lamp.position.set(lampDirection * 1.76, 5.64, 0); pole.add(lamp);
+    utilityGroup.add(pole);
+  };
+  const addCable = (fixed: number, horizontal: boolean, side: number) => {
+    const points: THREE.Vector3[] = [];
+    const start = -CITY_HALF;
+    const end = CITY_HALF;
+    const segments = 72;
+    for (let i = 0; i <= segments; i++) {
+      const ratio = i / segments;
+      const along = start + (end - start) * ratio;
+      const sag = Math.sin(ratio * Math.PI * 10) * -0.48;
+      points.push(horizontal
+        ? new THREE.Vector3(along, 6.7 + sag, fixed + side * 0.5)
+        : new THREE.Vector3(fixed + side * 0.5, 6.7 + sag, along));
+    }
+    const curve = new THREE.CatmullRomCurve3(points);
+    const cable = new THREE.Mesh(new THREE.TubeGeometry(curve, segments, 0.025, 4, false), wireMaterial);
+    cable.castShadow = false;
+    utilityGroup.add(cable);
+  };
+  for (let streetIndex = -Math.floor(CITY_HALF / ROAD_STEP); streetIndex <= Math.floor(CITY_HALF / ROAD_STEP); streetIndex++) {
+    const center = streetIndex * ROAD_STEP;
+    for (const side of [-1, 1]) {
+      const shoulder = ROAD_WIDTH / 2 + 2;
+      const verticalX = center + side * shoulder;
+      const horizontalZ = center + side * shoulder;
+      for (let along = -CITY_HALF + 66; along <= CITY_HALF - 66; along += ROAD_STEP) {
+        if (distanceToStreet(along) < 23) continue;
+        addPole(verticalX, along, 0, -side);
+        addPole(along, horizontalZ, Math.PI / 2, side);
+      }
+      addCable(verticalX, false, -side);
+      addCable(horizontalZ, true, -side);
+    }
+  }
+
+  const trafficSignals: { axis: "vertical" | "horizontal"; red: THREE.MeshStandardMaterial; amber: THREE.MeshStandardMaterial; green: THREE.MeshStandardMaterial }[] = [];
+  const signalPositions = [
+    [-ROAD_WIDTH / 2 - 1.3, 0, 0], [ROAD_WIDTH / 2 + 1.3, 0, Math.PI],
+    [0, -ROAD_WIDTH / 2 - 1.3, Math.PI / 2], [0, ROAD_WIDTH / 2 + 1.3, -Math.PI / 2],
+  ] as const;
+  for (const [index, [x, z, rotation]] of signalPositions.entries()) {
+    const signal = new THREE.Group();
+    signal.position.set(x, 0, z); signal.rotation.y = rotation;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 4.4, 8), poleMaterial);
+    post.position.y = 2.2; post.castShadow = true; signal.add(post);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.62, 0.48), new THREE.MeshStandardMaterial({ color: 0x303934, roughness: 0.7 }));
+    housing.position.set(0, 4.55, 0.16); signal.add(housing);
+    const lens = (color: number) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.08, roughness: 0.3 });
+    const red = lens(0xef5448); const amber = lens(0xf3c44e); const green = lens(0x50b879);
+    [red, amber, green].forEach((material, index) => {
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), material);
+      bulb.position.set(0, 5.05 - index * 0.5, 0.43); signal.add(bulb);
+    });
+    utilityGroup.add(signal);
+    trafficSignals.push({ axis: index < 2 ? "vertical" : "horizontal", red, amber, green });
   }
 
   const traffic: { group: THREE.Group; offset: number; speed: number }[] = [];
@@ -417,6 +498,14 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
       if (car.offset > CITY_HALF) car.offset = -CITY_HALF;
       if (car.offset < -CITY_HALF) car.offset = CITY_HALF;
       car.group.position.x = car.offset;
+    }
+    const phase = (now / 1000) % 24;
+    for (const signal of trafficSignals) {
+      const green = signal.axis === "vertical" ? phase < 10 : phase >= 12 && phase < 22;
+      const amber = signal.axis === "vertical" ? phase >= 10 && phase < 12 : phase >= 22;
+      signal.red.emissiveIntensity = green || amber ? 0.06 : 1.4;
+      signal.amber.emissiveIntensity = amber ? 1.25 : 0.06;
+      signal.green.emissiveIntensity = green ? 1.3 : 0.06;
     }
     renderer.render(scene, camera);
   };
