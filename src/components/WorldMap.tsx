@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActionForm } from "@/components/ActionForm";
 import { IsometricGame } from "@/components/IsometricGame";
 import { claimStarterHome, finishConstruction, helpConstruction, startConstruction } from "@/app/actions";
@@ -52,6 +52,8 @@ export function WorldMap({
 }: Props) {
   const [districtId, setDistrictId] = useState(districts[0]?.id ?? "");
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
+  const [activeHomePlotId, setActiveHomePlotId] = useState<string | null>(null);
+  const leaveHome = useCallback(() => setActiveHomePlotId(null), []);
   const district = districts.find((item) => item.id === districtId) ?? districts[0];
   const displayedDistrictName = districtLabel(district?.name ?? "Dunia Netizen Gakure");
   const displayedAnnouncement = announcement ? {
@@ -114,6 +116,9 @@ export function WorldMap({
             gem={gem}
             announcement={displayedAnnouncement}
             onSelectPlot={setSelectedPlot}
+            homeInteriorPlot={districtPlots.find((plot) => plot.id === activeHomePlotId) ?? null}
+            onEnterHome={setActiveHomePlotId}
+            onLeaveHome={leaveHome}
           /> : <div className="world-empty"><span>⌂</span><b>Belum ada petak di distrik ini</b><small>Jalankan seed data untuk menyiapkan peta awal.</small></div>}
           <div className="map-legend"><span><i className="legend-free" /> Tersedia</span><span><i className="legend-owned" /> Milik warga</span><span><i className="legend-house">⌂</i> Bangunan</span></div>
         </div>
@@ -123,6 +128,7 @@ export function WorldMap({
           {selectedPlot.owner_id ? <>
             <div className="plot-facts"><span>Pemilik</span><b>{profile && selectedPlot.owner_id === profile.id ? "Milikmu" : "Warga Netizen Gakure"}</b><span>Status lahan</span><b>{plotBuilding ? "Bangunan berdiri" : plotConstruction ? "Sedang dibangun" : "Lahan warga"}</b></div>
             {plotBuilding && <p className="sheet-note"><b>{selectedBuildingType?.name ?? "Bangunan warga"}</b> telah berdiri di petak ini dan menjadi bagian dari kehidupan distrik.</p>}
+            {profile && selectedPlot.id === claimedPlotId && plotBuilding && plotBuilding.owner_id === profile.id && <button className="home-enter-button" type="button" onClick={() => setActiveHomePlotId(selectedPlot.id)}>Masuk ke rumahku <span>⌂</span></button>}
             {plotConstruction && <ConstructionProgress construction={plotConstruction} own={selectedPlot.owner_id === profile?.id} />}
             {plotConstruction && selectedPlot.owner_id !== profile?.id && profile && <ActionForm action={helpConstruction} button="Bantu pembangunan · percepat 5 menit"><input type="hidden" name="construction" value={plotConstruction.id} /></ActionForm>}
           </> : <>

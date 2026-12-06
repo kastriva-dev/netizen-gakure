@@ -30,6 +30,7 @@ import type {
 import { EMOTE_SET } from "@/game/types";
 import { Minimap } from "@/components/Minimap";
 import { CityMinimap } from "@/components/CityMinimap";
+import { HomeInterior } from "@/components/HomeInterior";
 
 type Props = {
   districtName: string;
@@ -50,6 +51,9 @@ type Props = {
   jobs: JobInfo[];
   announcement: Announcement;
   onSelectPlot: (plot: Plot) => void;
+  homeInteriorPlot: Plot | null;
+  onEnterHome: (plotId: string) => void;
+  onLeaveHome: () => void;
 };
 
 type Toast = { id: number; text: string; kind: "info" | "success" | "error" };
@@ -65,6 +69,8 @@ export function IsometricGame(props: Props) {
   const channelRef = useRef<RealtimeChannel | null>(null);
   const selectRef = useRef(props.onSelectPlot);
   selectRef.current = props.onSelectPlot;
+  const enterHomeRef = useRef(props.onEnterHome);
+  enterHomeRef.current = props.onEnterHome;
 
   const [appearance, setAppearance] = useState<Appearance>(() => sanitizeAppearance({}));
   const [appearanceReady, setAppearanceReady] = useState(false);
@@ -93,6 +99,18 @@ export function IsometricGame(props: Props) {
   const [inVehicle, setInVehicle] = useState(false);
   const [runActive, setRunActive] = useState(false);
   const [working, setWorking] = useState(false);
+
+  useEffect(() => {
+    controlsRef.current?.setSuspended(Boolean(props.homeInteriorPlot));
+  }, [props.homeInteriorPlot]);
+  const enterHome = useCallback((plotId: string) => {
+    controlsRef.current?.setSuspended(true);
+    enterHomeRef.current(plotId);
+  }, []);
+  const leaveHome = useCallback(() => {
+    controlsRef.current?.setSuspended(false);
+    props.onLeaveHome();
+  }, [props.onLeaveHome]);
 
   const toastId = useRef(0);
   const pushToast = useCallback((text: string, kind: Toast["kind"] = "info") => {
@@ -250,8 +268,11 @@ export function IsometricGame(props: Props) {
         const context: SceneContext = {
           layout,
           plots: props.plots,
+          buildings: props.buildings,
           buildingTypes: props.buildingTypes,
           characterName: props.characterName,
+          userId: props.userId,
+          claimedPlotId: props.claimedPlotId,
           appearance: bootAppearance,
           appearanceHash: appearanceHash(bootAppearance),
           professionSlug: props.professionSlug,
@@ -294,6 +315,7 @@ export function IsometricGame(props: Props) {
             },
             vehicleChange: (inside) => setInVehicle(inside),
             farmChanged: (summary) => setFarmInfo({ growing: summary.growing, grown: summary.grown }),
+            enterHome,
           },
         };
 
@@ -307,6 +329,9 @@ export function IsometricGame(props: Props) {
             buildingTypes: props.buildingTypes,
             districtName: props.districtName,
             characterName: props.characterName,
+            userId: props.userId,
+            claimedPlotId: props.claimedPlotId,
+            enterHome,
             appearance: bootAppearance,
             publishPosition: context.hooks.publishPosition,
             publishEmote: context.hooks.publishEmote,
@@ -602,6 +627,11 @@ export function IsometricGame(props: Props) {
 
   return <div className={`game-shell ${worldMode === "3d" ? "world-mode-3d" : "world-mode-isometric"}`}>
     <div className="game-canvas" ref={mountRef} aria-label={`Dunia ${worldMode === "3d" ? "3D" : "isometrik"} ${props.districtName}`} />
+    {props.homeInteriorPlot && <HomeInterior
+      plotCode={props.homeInteriorPlot.plot_code}
+      characterName={props.characterName}
+      onExit={leaveHome}
+    />}
     {!engineReady && !error && <div className="game-loading">Membangun dunia {props.districtName}…</div>}
     {error && <div className="game-error" role="alert">{error}</div>}
 
@@ -666,7 +696,7 @@ export function IsometricGame(props: Props) {
       {toasts.map((toast) => <div key={toast.id} className={`game-toast ${toast.kind}`}>{toast.text}</div>)}
     </div>
 
-    <div className="desktop-game-help">WASD / ↑ ↓ ← → bergerak · Shift lari · E interaksi (NPC, bangku, kebun, kerja, mobil) · Esc menu</div>
+    <div className="desktop-game-help">WASD / ↑ ↓ ← → bergerak · Shift lari · E interaksi (rumah, NPC, bangku, kebun, kerja, mobil) · Esc menu</div>
 
     <div className="mobile-game-controls">
       <button className="virtual-joystick" type="button" aria-label="Joystick gerak"

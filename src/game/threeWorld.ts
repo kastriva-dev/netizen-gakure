@@ -11,6 +11,9 @@ type ThreeWorldOptions = {
   buildingTypes: { id: string; slug: string; name: string }[];
   districtName: string;
   characterName: string;
+  userId: string | null;
+  claimedPlotId: string | null;
+  enterHome: (plotId: string) => void;
   appearance: Appearance;
   publishPosition: (position: LocalPosition) => void;
   publishEmote: (emote: string) => void;
@@ -413,6 +416,7 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   let touchX = 0; let touchY = 0; let running = false; let cameraDistance = 34;
   let frame = 0; let publishClock = 0; let lastPosition = ""; let lastTime = performance.now();
   let movement = { x: 0, z: 0 };
+  let suspended = false;
   let walkClock = 0;
   const keys = new Set<string>();
   const collidesWithHouse = (x: number, z: number) => houseObstacles.some((obstacle) =>
@@ -430,6 +434,21 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
     route = []; routeIndex = 0; destinationId = ""; destinationLabel = "";
     if (routeLine) { scene.remove(routeLine); routeLine.geometry.dispose(); routeLine = null; }
     options.onNavigationChange(status);
+  };
+  const interact = () => {
+    const home = options.claimedPlotId ? plotPoints.get(options.claimedPlotId) : null;
+    const ownsHome = home && options.userId && options.buildings.some((building) => building.plot_id === home.plot.id && building.owner_id === options.userId);
+    if (ownsHome && home && Math.hypot(home.x - playerX, home.z - playerZ) < 16) {
+      options.enterHome(home.plot.id);
+      return;
+    }
+    let nearest: { plot: Plot; distance: number } | null = null;
+    for (const point of plotPoints.values()) {
+      const distance = Math.hypot(point.x - playerX, point.z - playerZ);
+      if (distance < 15 && (!nearest || distance < nearest.distance)) nearest = { plot: point.plot, distance };
+    }
+    if (nearest) select(nearest.plot);
+    else options.missionEvent("explore");
   };
   const findRoute = (targetX: number, targetZ: number) => {
     const nodeAt = (x: number, z: number) => {
@@ -496,6 +515,7 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   const keyDown = (event: KeyboardEvent) => {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
     keys.add(event.key.toLowerCase());
+    if (event.key.toLowerCase() === "e" && !suspended) interact();
   };
   const keyUp = (event: KeyboardEvent) => keys.delete(event.key.toLowerCase());
   const pointerDown = (event: PointerEvent) => {
@@ -535,6 +555,11 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
     frame = requestAnimationFrame(animate);
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
+    if (suspended) {
+      keys.clear(); touchX = 0; touchY = 0;
+      renderer.render(scene, camera);
+      return;
+    }
     const xInput = Number(keys.has("d") || keys.has("arrowright")) - Number(keys.has("a") || keys.has("arrowleft")) + touchX;
     const zInput = Number(keys.has("s") || keys.has("arrowdown")) - Number(keys.has("w") || keys.has("arrowup")) + touchY;
     const magnitude = Math.hypot(xInput, zInput);
@@ -607,15 +632,8 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   return {
     zoom(amount) { cameraDistance = clamp(cameraDistance * (1 - amount), 18, 90); },
     navigateTo: beginNavigation,
-    interact() {
-      let nearest: { plot: Plot; distance: number } | null = null;
-      for (const point of plotPoints.values()) {
-        const distance = Math.hypot(point.x - playerX, point.z - playerZ);
-        if (distance < 15 && (!nearest || distance < nearest.distance)) nearest = { plot: point.plot, distance };
-      }
-      if (nearest) select(nearest.plot);
-      else options.missionEvent("explore");
-    },
+    interact,
+    setSuspended(value) { suspended = value; },
     setTouch(x, y) { touchX = x; touchY = y; },
     setTouchRun(active) { running = active; },
     setRemotePlayers(players: RemotePlayer[]) {

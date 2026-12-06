@@ -12,7 +12,7 @@ import { WorldLayout } from "./layout";
 import { NpcManager, NpcPublicInfo, createNpcDefs } from "./npcs";
 import { getWorldClock } from "./time";
 import {
-  BuildingType, Direction, LocalPosition, Plot, RemotePlayer, directionFromDelta,
+  Building, BuildingType, Direction, LocalPosition, Plot, RemotePlayer, directionFromDelta,
 } from "./types";
 
 export interface SceneHooks {
@@ -33,13 +33,17 @@ export interface SceneHooks {
   sfx: (name: "footstep-grass" | "footstep-road" | "footstep-soil" | "ui" | "plant" | "harvest" | "work" | "door" | "reward" | "chat") => void;
   vehicleChange: (inVehicle: boolean) => void;
   farmChanged: (summary: { growing: number; grown: number; harvested: number }) => void;
+  enterHome: (plotId: string) => void;
 }
 
 export interface SceneContext {
   layout: WorldLayout;
   plots: Plot[];
+  buildings: Building[];
   buildingTypes: BuildingType[];
   characterName: string;
+  userId: string | null;
+  claimedPlotId: string | null;
   appearance: Appearance;
   appearanceHash: string;
   professionSlug: string | null;
@@ -58,6 +62,7 @@ export interface WorldControls {
   applyRemoteChat: (key: string, text: string) => void;
   refreshAppearance: (hash: string, appearance: Appearance) => void;
   showChatBubble: (text: string) => void;
+  setSuspended: (suspended: boolean) => void;
 }
 
 interface TrafficCar {
@@ -227,6 +232,7 @@ export function createWorldSceneClass(Phaser: typeof PhaserNS, ctx: SceneContext
         setTouch: (x, y) => { this.touchVector = { x, y }; },
         setTouchRun: (active) => { this.touchRun = active; },
         showChatBubble: (text) => this.showLocalBubble(text),
+        setSuspended: (suspended) => { if (suspended) this.scene.pause(); else this.scene.resume(); },
         setRemotePlayers: (players) => this.setRemotePlayers(players),
         applyRemoteEmote: (emoteKey, emote) => {
           const actor = this.remoteActors.get(emoteKey);
@@ -489,6 +495,21 @@ export function createWorldSceneClass(Phaser: typeof PhaserNS, ctx: SceneContext
         hooks.vehicleChange(false);
         hooks.sfx("door");
         return;
+      }
+
+      // Pintu rumah pribadi hanya dapat dimasuki pemiliknya.
+      if (ctx.userId && ctx.claimedPlotId) {
+        const home = ctx.plots.find((plot) => plot.id === ctx.claimedPlotId && plot.owner_id === ctx.userId);
+        const homeBuilding = home && ctx.buildings.some((building) => building.plot_id === home.id && building.owner_id === ctx.userId);
+        if (home && homeBuilding) {
+          const tx = home.grid_x - Math.min(...ctx.plots.map((p) => p.grid_x)) + (layout.columns - layout.plotColumns) / 2;
+          const ty = home.grid_y - Math.min(...ctx.plots.map((p) => p.grid_y)) + (layout.rows - layout.plotRows) / 2;
+          if (Math.hypot(tx - this.gridX, ty - this.gridY) < 2.3) {
+            hooks.sfx("door");
+            hooks.enterHome(home.id);
+            return;
+          }
+        }
       }
 
       // Masuk kendaraan.
