@@ -16,6 +16,9 @@
 .game-tools{position:absolute;z-index:4;top:18px;right:16px;display:grid;gap:6px}
 .game-tools button{width:38px;height:38px;border:1px solid #d9d2bb;border-radius:12px;background:#fff9e9;color:#423a2d;font-size:20px;box-shadow:0 3px 0 #ccc2a8;cursor:pointer}
 .game-tools button:hover,.game-menu button:hover{background:#f4dfaa}
+.game-tools .game-mode-toggle{width:42px;font-size:11px;font-weight:900;letter-spacing:.4px;color:#174c36}
+.world-mode-3d .game-minimap{display:none}
+.world-mode-3d .game-canvas{background:#c5d4c2}
 .game-volume{position:absolute;z-index:4;top:20px;right:64px;display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid #d9d2bb;border-radius:12px;background:#fff9e9;color:#423a2d;font-size:10px;box-shadow:0 3px 10px #35352524}
 .game-volume input{width:84px;accent-color:#174c36}
 .game-announcement{display:flex;flex-direction:column;gap:10px}

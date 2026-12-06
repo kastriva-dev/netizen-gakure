@@ -68,6 +68,7 @@ export function IsometricGame(props: Props) {
   const [appearance, setAppearance] = useState<Appearance>(() => sanitizeAppearance({}));
   const [appearanceReady, setAppearanceReady] = useState(false);
   const [engineReady, setEngineReady] = useState(false);
+  const [worldMode, setWorldMode] = useState<"3d" | "2.5d">("3d");
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuTab, setMenuTab] = useState<MenuTab>("karakter");
@@ -209,7 +210,7 @@ export function IsometricGame(props: Props) {
   hooksRef.current.runWork = runWork;
   hooksRef.current.presenceAppearance = () => appearanceHash(appearance);
 
-  // ---- Boot Phaser ----
+  // ---- Boot dunia (3D atau 2.5D) ----
 
   const bootKey = useMemo(() => [
     props.districtName,
@@ -226,18 +227,14 @@ export function IsometricGame(props: Props) {
     if (!appearanceReady) return;
     let disposed = false;
     let game: { destroy: (removeCanvas: boolean, noReturn?: boolean) => void } | null = null;
+    let disposeThreeWorld: (() => void) | null = null;
     const bootAppearance = appearance;
 
     async function startGame() {
       if (!mountRef.current || props.plots.length === 0) return;
       try {
-        const [phaserModule, layoutModule, sceneModule] = await Promise.all([
-          import("phaser"),
-          import("@/game/layout"),
-          import("@/game/scene"),
-        ]);
+        const layoutModule = await import("@/game/layout");
         if (disposed || !mountRef.current) return;
-        const Phaser = phaserModule.default;
         const layout = layoutModule.computeWorldLayout({
           plots: props.plots,
           buildings: props.buildings,
@@ -297,6 +294,33 @@ export function IsometricGame(props: Props) {
           },
         };
 
+        if (worldMode === "3d") {
+          const worldModule = await import("@/game/threeWorld");
+          if (disposed || !mountRef.current) return;
+          const controls = worldModule.createThreeWorld({
+            container: mountRef.current,
+            plots: props.plots,
+            buildings: props.buildings,
+            buildingTypes: props.buildingTypes,
+            districtName: props.districtName,
+            characterName: props.characterName,
+            appearance: bootAppearance,
+            publishPosition: context.hooks.publishPosition,
+            publishEmote: context.hooks.publishEmote,
+            selectPlot: context.hooks.selectPlot,
+            missionEvent: context.hooks.missionEvent,
+            setPlayerPos: (x, y) => setPlayerPos({ x, y }),
+            onReady: () => setEngineReady(true),
+          });
+          controlsRef.current = controls;
+          disposeThreeWorld = controls.destroy;
+          return;
+        }
+
+        const [phaserModule, sceneModule] = await Promise.all([import("phaser"), import("@/game/scene")]);
+        if (disposed || !mountRef.current) return;
+        const Phaser = phaserModule.default;
+
         const WorldScene = sceneModule.createWorldSceneClass(Phaser, context);
         game = new Phaser.Game({
           type: Phaser.AUTO,
@@ -323,7 +347,7 @@ export function IsometricGame(props: Props) {
           }
         }, 120);
       } catch (cause) {
-        console.error("Phaser gagal dimuat", cause);
+        console.error("Mesin dunia gagal dimuat", cause);
         if (!disposed) setError("Dunia permainan belum dapat dimuat. Silakan muat ulang halaman.");
       }
     }
@@ -332,11 +356,12 @@ export function IsometricGame(props: Props) {
     return () => {
       disposed = true;
       controlsRef.current = null;
+      disposeThreeWorld?.();
       if (game) game.destroy(true);
       setEngineReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bootKey, appearanceReady]);
+  }, [bootKey, appearanceReady, worldMode]);
 
   // Ganti appearance langsung tanpa reboot dunia.
   const updateAppearance = (patch: Partial<Appearance>) => {
@@ -563,8 +588,8 @@ export function IsometricGame(props: Props) {
     </label>
   );
 
-  return <div className="game-shell">
-    <div className="game-canvas" ref={mountRef} aria-label={`Dunia isometrik ${props.districtName}`} />
+  return <div className={`game-shell ${worldMode === "3d" ? "world-mode-3d" : "world-mode-isometric"}`}>
+    <div className="game-canvas" ref={mountRef} aria-label={`Dunia ${worldMode === "3d" ? "3D" : "isometrik"} ${props.districtName}`} />
     {!engineReady && !error && <div className="game-loading">Membangun dunia {props.districtName}…</div>}
     {error && <div className="game-error" role="alert">{error}</div>}
 
@@ -600,6 +625,7 @@ export function IsometricGame(props: Props) {
     </div>
 
     <div className="game-tools">
+      <button className="game-mode-toggle" type="button" aria-label={worldMode === "3d" ? "Beralih ke peta isometrik" : "Beralih ke dunia 3D"} onClick={() => setWorldMode((mode) => mode === "3d" ? "2.5d" : "3d")}>{worldMode === "3d" ? "2D" : "3D"}</button>
       <button type="button" aria-label="Perbesar dunia" onClick={() => controlsRef.current?.zoom(0.12)}>＋</button>
       <button type="button" aria-label="Perkecil dunia" onClick={() => controlsRef.current?.zoom(-0.12)}>−</button>
       <button type="button" aria-label={soundEnabled ? "Matikan suara dunia" : "Aktifkan suara dunia"} aria-pressed={soundEnabled} onClick={() => void toggleSound()}>{soundEnabled ? "♫" : "♪"}</button>

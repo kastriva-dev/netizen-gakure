@@ -1,0 +1,437 @@
+import * as THREE from "three";
+import type { Appearance } from "./appearance";
+import { appearanceFromHash, HAIR_COLORS, OUTFIT_COLORS, SHOE_COLORS, SKIN_TONES } from "./appearance";
+import type { LocalPosition, Plot, RemotePlayer } from "./types";
+import type { WorldControls } from "./scene";
+
+type ThreeWorldOptions = {
+  container: HTMLElement;
+  plots: Plot[];
+  buildings: { plot_id: string; building_type_id: string; owner_id: string }[];
+  buildingTypes: { id: string; slug: string; name: string }[];
+  districtName: string;
+  characterName: string;
+  appearance: Appearance;
+  publishPosition: (position: LocalPosition) => void;
+  publishEmote: (emote: string) => void;
+  selectPlot: (plot: Plot) => void;
+  missionEvent: (id: string, amount?: number) => void;
+  setPlayerPos: (x01: number, y01: number) => void;
+  onReady: () => void;
+};
+
+const TILE = 18;
+const ROAD_STEP = TILE * 6;
+const ROAD_WIDTH = 13;
+const CITY_HALF = 360;
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+function labelSprite(text: string, color = "#fff7dc") {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+  const context = canvas.getContext("2d");
+  if (context) {
+    context.font = "bold 38px Arial";
+    const width = Math.min(490, context.measureText(text).width + 42);
+    context.fillStyle = "rgba(24, 55, 42, .92)";
+    context.beginPath();
+    context.roundRect((512 - width) / 2, 18, width, 84, 22);
+    context.fill();
+    context.fillStyle = color;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(text.slice(0, 28), 256, 61, 450);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+  sprite.scale.set(6.6, 1.65, 1);
+  return sprite;
+}
+
+function addBox(parent: THREE.Group, width: number, height: number, depth: number, color: THREE.ColorRepresentation, x: number, y: number, z: number, materialOptions: THREE.MeshStandardMaterialParameters = {}) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), new THREE.MeshStandardMaterial({ color, roughness: 0.88, ...materialOptions }));
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function makeHouse(x: number, z: number, color: number, name?: string) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  addBox(group, 8.2, 0.25, 7.4, 0xcfc4a8, 0, 0.12, 0);
+  addBox(group, 7.8, 2.8, 7, color, 0, 1.6, 0);
+  addBox(group, 1.05, 2.1, 0.16, 0x624b36, 0, 1.05, 3.58);
+  addBox(group, 0.08, 0.08, 0.08, 0xd5ad55, 0.34, 1.1, 3.68);
+  for (const side of [-1, 1]) {
+    addBox(group, 1.15, 0.9, 0.12, 0x8db9b4, side * 2.15, 3.2, 3.58, { metalness: 0.08, roughness: 0.32 });
+    addBox(group, 1.35, 0.12, 0.18, 0xf0e5cb, side * 2.15, 3.72, 3.6);
+    addBox(group, 0.11, 1.05, 0.14, 0xefe4ca, side * 2.15, 3.2, 3.63);
+  }
+  addBox(group, 0.15, 0.2, 7.8, 0xeee1c6, -4.02, 4.44, 0);
+  addBox(group, 0.15, 0.2, 7.8, 0xeee1c6, 4.02, 4.44, 0);
+  const leftRoof = addBox(group, 4.8, 0.32, 8.5, 0x9f5943, -2.05, 4.7, 0);
+  leftRoof.rotation.z = -0.48;
+  const rightRoof = addBox(group, 4.8, 0.32, 8.5, 0x9f5943, 2.05, 4.7, 0);
+  rightRoof.rotation.z = 0.48;
+  addBox(group, 0.7, 2.4, 0.8, 0x8a8070, -2.8, 5, -2.25);
+  if (name) {
+    const plaque = labelSprite(name);
+    plaque.position.set(0, 7.3, 0);
+    plaque.scale.set(4.5, 1.12, 1);
+    group.add(plaque);
+  }
+  return group;
+}
+
+function makePerson(appearance: Appearance, name: string) {
+  const group = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: SKIN_TONES[appearance.skin] ?? SKIN_TONES[1], roughness: 0.78 });
+  const hair = new THREE.MeshStandardMaterial({ color: HAIR_COLORS[appearance.hairColor] ?? HAIR_COLORS[0], roughness: 0.9 });
+  const outfit = new THREE.MeshStandardMaterial({ color: OUTFIT_COLORS[appearance.outfitColor] ?? OUTFIT_COLORS[0], roughness: 0.9 });
+  const shoes = new THREE.MeshStandardMaterial({ color: SHOE_COLORS[appearance.shoes] ?? SHOE_COLORS[0], roughness: 0.92 });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), skin);
+  head.position.y = 1.49;
+  head.castShadow = true;
+  group.add(head);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.23, 0.5, 3, 8), outfit);
+  torso.position.y = 1;
+  torso.castShadow = true;
+  group.add(torso);
+  const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.53), hair);
+  hairMesh.position.y = 1.57;
+  group.add(hairMesh);
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.38, 2, 6), new THREE.MeshStandardMaterial({ color: 0x445448 }));
+    leg.position.set(side * 0.11, 0.36, 0);
+    leg.castShadow = true;
+    group.add(leg);
+    addBox(group, 0.18, 0.12, 0.31, shoes.color, side * 0.11, 0.08, 0.04);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.34, 2, 6), outfit);
+    arm.position.set(side * 0.3, 1.03, 0);
+    arm.rotation.z = side * -0.16;
+    group.add(arm);
+  }
+  const tag = labelSprite(name);
+  tag.position.y = 2.35;
+  tag.scale.set(4.6, 1.15, 1);
+  group.add(tag);
+  group.userData.tag = tag;
+  group.userData.skin = skin;
+  return group;
+}
+
+export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { destroy: () => void } {
+  const { container } = options;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xc5d4c2);
+  scene.fog = new THREE.Fog(0xc5d4c2, 220, 680);
+  const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 1100);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.domElement.setAttribute("aria-label", `Dunia kota 3D ${options.districtName}`);
+  container.replaceChildren(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xeaf2df, 0x6a745d, 2.1));
+  const sun = new THREE.DirectionalLight(0xffefce, 3.2);
+  sun.position.set(-90, 155, 70);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1536, 1536);
+  sun.shadow.camera.left = -180; sun.shadow.camera.right = 180;
+  sun.shadow.camera.top = 180; sun.shadow.camera.bottom = -180;
+  sun.shadow.bias = -0.0003;
+  scene.add(sun);
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(CITY_HALF * 2, CITY_HALF * 2), new THREE.MeshStandardMaterial({ color: 0x91a982, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.12;
+  ground.receiveShadow = true;
+  scene.add(ground);
+  const roadMaterial = new THREE.MeshStandardMaterial({ color: 0x454945, roughness: 0.94 });
+  const curbMaterial = new THREE.MeshStandardMaterial({ color: 0xb9b29b, roughness: 0.96 });
+  const paintMaterial = new THREE.MeshStandardMaterial({ color: 0xe9ddb8, roughness: 0.74 });
+  const roadGroup = new THREE.Group();
+  scene.add(roadGroup);
+  const verticalDashes: THREE.Vector3[] = [];
+  const horizontalDashes: THREE.Vector3[] = [];
+  for (let streetIndex = -Math.floor(CITY_HALF / ROAD_STEP); streetIndex <= Math.floor(CITY_HALF / ROAD_STEP); streetIndex++) {
+    const center = streetIndex * ROAD_STEP;
+    const span = CITY_HALF * 2;
+    const verticalCurb = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 3, 0.18, span), curbMaterial);
+    verticalCurb.position.set(center, 0.01, 0); roadGroup.add(verticalCurb);
+    const verticalRoad = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH, 0.2, span), roadMaterial);
+    verticalRoad.position.set(center, 0.12, 0); verticalRoad.receiveShadow = true; roadGroup.add(verticalRoad);
+    const horizontalCurb = new THREE.Mesh(new THREE.BoxGeometry(span, 0.18, ROAD_WIDTH + 3), curbMaterial);
+    horizontalCurb.position.set(0, 0.01, center); roadGroup.add(horizontalCurb);
+    const horizontalRoad = new THREE.Mesh(new THREE.BoxGeometry(span, 0.2, ROAD_WIDTH), roadMaterial);
+    horizontalRoad.position.set(0, 0.12, center); horizontalRoad.receiveShadow = true; roadGroup.add(horizontalRoad);
+    for (let dash = -CITY_HALF + 7; dash <= CITY_HALF; dash += 16) {
+      verticalDashes.push(new THREE.Vector3(center, 0.235, dash));
+      horizontalDashes.push(new THREE.Vector3(dash, 0.235, center));
+    }
+  }
+  const addLaneDashes = (points: THREE.Vector3[], geometry: THREE.BoxGeometry) => {
+    const dashes = new THREE.InstancedMesh(geometry, paintMaterial, points.length);
+    const transform = new THREE.Object3D();
+    points.forEach((point, index) => { transform.position.copy(point); transform.updateMatrix(); dashes.setMatrixAt(index, transform.matrix); });
+    dashes.instanceMatrix.needsUpdate = true;
+    roadGroup.add(dashes);
+  };
+  addLaneDashes(verticalDashes, new THREE.BoxGeometry(0.16, 0.025, 6));
+  addLaneDashes(horizontalDashes, new THREE.BoxGeometry(6, 0.025, 0.16));
+  for (let x = -CITY_HALF + 36; x < CITY_HALF; x += 72) {
+    for (let z = -CITY_HALF + 36; z < CITY_HALF; z += 72) {
+      if (Math.abs(x % ROAD_STEP) < 18 && Math.abs(z % ROAD_STEP) < 18) continue;
+      const treeGroup = new THREE.Group();
+      treeGroup.position.set(x, 0, z);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 2.4, 6), new THREE.MeshStandardMaterial({ color: 0x73573b, roughness: 1 }));
+      trunk.position.y = 1.2; trunk.castShadow = true; treeGroup.add(trunk);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(2.7, 5.2, 7), new THREE.MeshStandardMaterial({ color: 0x416c4e, roughness: 1 }));
+      crown.position.y = 4.2; crown.castShadow = true; treeGroup.add(crown);
+      scene.add(treeGroup);
+    }
+  }
+
+  const minX = Math.min(...options.plots.map((plot) => plot.grid_x));
+  const minZ = Math.min(...options.plots.map((plot) => plot.grid_y));
+  const maxX = Math.max(...options.plots.map((plot) => plot.grid_x));
+  const maxZ = Math.max(...options.plots.map((plot) => plot.grid_y));
+  const plotCols = maxX - minX + 1;
+  const plotRows = maxZ - minZ + 1;
+  const plotPoints = new Map<string, { plot: Plot; x: number; z: number; marker: THREE.Mesh }>();
+  const buildingPlotIds = new Set(options.buildings.map((building) => building.plot_id));
+  const plotMatFree = new THREE.MeshStandardMaterial({ color: 0xc8d2b2, transparent: true, opacity: 0.7, roughness: 1, side: THREE.DoubleSide });
+  const plotMatOwned = new THREE.MeshStandardMaterial({ color: 0x8caa7d, transparent: true, opacity: 0.58, roughness: 1, side: THREE.DoubleSide });
+  const plotMatSelected = new THREE.MeshStandardMaterial({ color: 0xe3bd57, transparent: true, opacity: 0.78, roughness: 1, side: THREE.DoubleSide });
+  const lotGeometry = new THREE.PlaneGeometry(TILE - 1, TILE - 1);
+  const buildingColors = [0xe5d5ae, 0xe2d9c9, 0xd9c8aa, 0xcbd5bc, 0xe2c8b4];
+  const houseGroup = new THREE.Group(); scene.add(houseGroup);
+  for (const plot of options.plots) {
+    const col = plot.grid_x - minX;
+    const row = plot.grid_y - minZ;
+    const x = (col - (plotCols - 1) / 2) * TILE;
+    const z = (row - (plotRows - 1) / 2) * TILE;
+    const marker = new THREE.Mesh(lotGeometry, plot.owner_id ? plotMatOwned : plotMatFree);
+    marker.rotation.x = -Math.PI / 2;
+    marker.position.set(x, 0.035, z);
+    marker.userData.plotId = plot.id;
+    scene.add(marker);
+    plotPoints.set(plot.id, { plot, x, z, marker });
+    if (buildingPlotIds.has(plot.id)) {
+      const typeId = options.buildings.find((item) => item.plot_id === plot.id)?.building_type_id;
+      const type = options.buildingTypes.find((item) => item.id === typeId);
+      const house = makeHouse(x, z, buildingColors[(col + row) % buildingColors.length], type?.name);
+      house.scale.setScalar(type?.slug === "balai" || type?.slug === "pasar" ? 1.65 : 1);
+      houseGroup.add(house);
+    }
+  }
+
+  // Perumahan latar memberi skala kota, sementara rumah terdaftar tetap mengikuti data petak warga.
+  const backgroundHouses = new THREE.Group(); scene.add(backgroundHouses);
+  for (let x = -CITY_HALF + 45; x <= CITY_HALF - 45; x += 72) {
+    for (let z = -CITY_HALF + 45; z <= CITY_HALF - 45; z += 72) {
+      if (Math.abs((x + ROAD_STEP / 2) % ROAD_STEP) < ROAD_WIDTH + 12 || Math.abs((z + ROAD_STEP / 2) % ROAD_STEP) < ROAD_WIDTH + 12) continue;
+      if (Math.abs(x) < plotCols * TILE * 0.65 && Math.abs(z) < plotRows * TILE * 0.65) continue;
+      const house = makeHouse(x, z, buildingColors[Math.abs(Math.floor(x + z)) % buildingColors.length]);
+      house.scale.setScalar(0.82 + (Math.abs(Math.floor(x * 3 + z)) % 4) * 0.08);
+      backgroundHouses.add(house);
+    }
+  }
+
+  const traffic: { group: THREE.Group; offset: number; speed: number }[] = [];
+  for (let index = 0; index < 8; index++) {
+    const car = new THREE.Group();
+    const colors = [0xc18b45, 0x597c79, 0xa85c48, 0xd5d0bd];
+    addBox(car, 4.1, 1.05, 1.8, colors[index % colors.length], 0, 0.86, 0, { metalness: 0.12, roughness: 0.48 });
+    addBox(car, 2.1, 0.72, 1.42, 0x9bc0bd, -0.2, 1.58, 0, { roughness: 0.28, metalness: 0.16 });
+    for (const wheelX of [-1.25, 1.25]) for (const wheelZ of [-0.91, 0.91]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.22, 10), new THREE.MeshStandardMaterial({ color: 0x292d2b, roughness: 1 }));
+      wheel.rotation.x = Math.PI / 2;
+      wheel.position.set(wheelX, 0.42, wheelZ);
+      wheel.castShadow = true;
+      car.add(wheel);
+    }
+    const offset = -CITY_HALF + (index / 8) * CITY_HALF * 2;
+    const lane = index % 2 === 0 ? -3 : 3;
+    car.position.set(offset, 0.24, lane);
+    car.rotation.y = index % 2 === 0 ? 0 : Math.PI;
+    scene.add(car);
+    traffic.push({ group: car, offset, speed: index % 2 === 0 ? 5.2 : -4.7 });
+  }
+
+  const player = makePerson(options.appearance, options.characterName);
+  scene.add(player);
+  const spawnPoint = plotPoints.get(options.plots.find((plot) => plot.owner_id)?.id ?? "") ?? [...plotPoints.values()][Math.floor(plotPoints.size / 2)];
+  let playerX = spawnPoint?.x ?? 0;
+  let playerZ = spawnPoint?.z ?? 0;
+  playerX = clamp(playerX + 7, -CITY_HALF + 8, CITY_HALF - 8);
+  playerZ = clamp(playerZ + 7, -CITY_HALF + 8, CITY_HALF - 8);
+  player.position.set(playerX, 0, playerZ);
+  const remoteGroup = new THREE.Group(); scene.add(remoteGroup);
+  const remoteActors = new Map<string, { group: THREE.Group; targetX: number; targetZ: number }>();
+  const addBubble = (target: THREE.Group, text: string) => {
+    const bubble = labelSprite(text, "#ffffff");
+    bubble.scale.set(5, 1.2, 1); bubble.position.set(0, 3, 0); target.add(bubble);
+    window.setTimeout(() => {
+      target.remove(bubble);
+      bubble.material.map?.dispose();
+      bubble.material.dispose();
+    }, 2400);
+  };
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let selectedPlotId: string | null = null;
+  let touchX = 0; let touchY = 0; let running = false; let cameraDistance = 34;
+  let frame = 0; let publishClock = 0; let lastPosition = ""; let lastTime = performance.now();
+  let movement = { x: 0, z: 0 };
+  const keys = new Set<string>();
+  const resize = () => {
+    const rect = container.getBoundingClientRect();
+    const width = Math.max(1, rect.width); const height = Math.max(1, rect.height);
+    camera.aspect = width / height; camera.updateProjectionMatrix();
+    renderer.setSize(width, height, false);
+  };
+  const keyDown = (event: KeyboardEvent) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
+    keys.add(event.key.toLowerCase());
+  };
+  const keyUp = (event: KeyboardEvent) => keys.delete(event.key.toLowerCase());
+  const pointerDown = (event: PointerEvent) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObjects([...plotPoints.values()].map((point) => point.marker), false)[0];
+    const point = hit && plotPoints.get(String(hit.object.userData.plotId));
+    if (point) select(point.plot);
+  };
+  const select = (plot: Plot) => {
+    const target = plotPoints.get(plot.id);
+    if (!target) return;
+    if (selectedPlotId) {
+      const previous = plotPoints.get(selectedPlotId);
+      if (previous) previous.marker.material = previous.plot.owner_id ? plotMatOwned : plotMatFree;
+    }
+    selectedPlotId = plot.id;
+    target.marker.material = plotMatSelected;
+    options.selectPlot(plot);
+  };
+  const publish = (direction: LocalPosition["direction"], moving: boolean) => {
+    const x01 = clamp((playerX + CITY_HALF) / (CITY_HALF * 2), 0, 1);
+    const y01 = clamp((playerZ + CITY_HALF) / (CITY_HALF * 2), 0, 1);
+    options.setPlayerPos(x01, y01);
+    options.publishPosition({ x: x01, y: y01, direction, moving });
+  };
+  const resizeObserver = new ResizeObserver(resize);
+  resizeObserver.observe(container);
+  window.addEventListener("keydown", keyDown);
+  window.addEventListener("keyup", keyUp);
+  renderer.domElement.addEventListener("pointerdown", pointerDown);
+  resize();
+
+  const animate = (now: number) => {
+    frame = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    const xInput = Number(keys.has("d") || keys.has("arrowright")) - Number(keys.has("a") || keys.has("arrowleft")) + touchX;
+    const zInput = Number(keys.has("s") || keys.has("arrowdown")) - Number(keys.has("w") || keys.has("arrowup")) + touchY;
+    const magnitude = Math.hypot(xInput, zInput);
+    movement = magnitude > 0.08 ? { x: xInput / magnitude, z: zInput / magnitude } : { x: 0, z: 0 };
+    const speed = running || keys.has("shift") ? 8.2 : 4.8;
+    if (magnitude > 0.08) {
+      playerX = clamp(playerX + movement.x * speed * dt, -CITY_HALF + 8, CITY_HALF - 8);
+      playerZ = clamp(playerZ + movement.z * speed * dt, -CITY_HALF + 8, CITY_HALF - 8);
+      player.rotation.y = Math.atan2(movement.x, movement.z);
+      player.position.set(playerX, Math.abs(Math.sin(now / 95)) * 0.045, playerZ);
+      publishClock += dt;
+      if (publishClock > 0.12) {
+        publishClock = 0;
+        const direction: LocalPosition["direction"] = Math.abs(movement.x) > Math.abs(movement.z)
+          ? (movement.x > 0 ? "right" : "left") : (movement.z > 0 ? "down" : "up");
+        const signature = `${playerX.toFixed(1)}|${playerZ.toFixed(1)}|${direction}`;
+        if (signature !== lastPosition) { lastPosition = signature; publish(direction, true); }
+      }
+    } else if (lastPosition) {
+      publish("down", false); lastPosition = "";
+    }
+    const behind = new THREE.Vector3(-movement.x * 3, 0, 1 + movement.z * 0.2).normalize();
+    const cameraTarget = new THREE.Vector3(playerX + behind.x * cameraDistance * 0.68, cameraDistance * 0.72, playerZ + behind.z * cameraDistance);
+    camera.position.lerp(cameraTarget, 1 - Math.exp(-dt * 3.5));
+    camera.lookAt(playerX, 0.85, playerZ);
+    for (const actor of remoteActors.values()) actor.group.position.lerp(new THREE.Vector3(actor.targetX, 0, actor.targetZ), 0.1);
+    for (const car of traffic) {
+      car.offset += car.speed * dt;
+      if (car.offset > CITY_HALF) car.offset = -CITY_HALF;
+      if (car.offset < -CITY_HALF) car.offset = CITY_HALF;
+      car.group.position.x = car.offset;
+    }
+    renderer.render(scene, camera);
+  };
+  frame = requestAnimationFrame(animate);
+  options.onReady();
+
+  return {
+    zoom(amount) { cameraDistance = clamp(cameraDistance * (1 - amount), 18, 90); },
+    interact() {
+      let nearest: { plot: Plot; distance: number } | null = null;
+      for (const point of plotPoints.values()) {
+        const distance = Math.hypot(point.x - playerX, point.z - playerZ);
+        if (distance < 15 && (!nearest || distance < nearest.distance)) nearest = { plot: point.plot, distance };
+      }
+      if (nearest) select(nearest.plot);
+      else options.missionEvent("explore");
+    },
+    setTouch(x, y) { touchX = x; touchY = y; },
+    setTouchRun(active) { running = active; },
+    setRemotePlayers(players: RemotePlayer[]) {
+      const live = new Set(players.map((remote) => remote.key));
+      for (const [key, actor] of remoteActors) {
+        if (!live.has(key)) { remoteGroup.remove(actor.group); remoteActors.delete(key); }
+      }
+      for (const remote of players) {
+        let actor = remoteActors.get(remote.key);
+        if (!actor) {
+          const group = makePerson(appearanceFromHash(remote.appearance), remote.name);
+          remoteGroup.add(group);
+          actor = { group, targetX: 0, targetZ: 0 };
+          remoteActors.set(remote.key, actor);
+        }
+        actor.targetX = clamp(remote.x, 0, 1) * CITY_HALF * 2 - CITY_HALF;
+        actor.targetZ = clamp(remote.y, 0, 1) * CITY_HALF * 2 - CITY_HALF;
+      }
+    },
+    applyRemoteEmote(key, emote) { const actor = remoteActors.get(key); if (actor) addBubble(actor.group, emote); },
+    applyRemoteChat(key, text) { const actor = remoteActors.get(key); if (actor) addBubble(actor.group, text.slice(0, 60)); },
+    refreshAppearance(_hash, next) {
+      scene.remove(player);
+      player.clear();
+      player.add(...makePerson(next, options.characterName).children);
+      player.position.set(playerX, 0, playerZ);
+      scene.add(player);
+    },
+    showChatBubble(text) {
+      addBubble(player, text);
+    },
+    destroy() {
+      cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      window.removeEventListener("keydown", keyDown);
+      window.removeEventListener("keyup", keyUp);
+      renderer.domElement.removeEventListener("pointerdown", pointerDown);
+      scene.traverse((object) => {
+        if (object instanceof THREE.Mesh) { object.geometry.dispose(); const mats = Array.isArray(object.material) ? object.material : [object.material]; mats.forEach((mat) => { mat.map?.dispose(); mat.dispose(); }); }
+        if (object instanceof THREE.Sprite) { object.material.map?.dispose(); object.material.dispose(); }
+      });
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
+  };
+}
