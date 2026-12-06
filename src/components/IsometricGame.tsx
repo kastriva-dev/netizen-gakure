@@ -605,6 +605,7 @@ export function IsometricGame(props: Props) {
     }
     return destinations;
   }, [props.plots, props.buildings, props.claimedPlotId, props.userId]);
+  const personalHome = props.plots.find((plot) => plot.id === props.claimedPlotId && plot.owner_id === props.userId && props.buildings.some((building) => building.plot_id === plot.id && building.owner_id === props.userId));
 
   const appearanceField = (
     label: string,
@@ -625,7 +626,7 @@ export function IsometricGame(props: Props) {
     </label>
   );
 
-  return <div className={`game-shell ${worldMode === "3d" ? "world-mode-3d" : "world-mode-isometric"}`}>
+  return <div className={`game-shell ${props.homeInteriorPlot ? "home-open" : ""} ${worldMode === "3d" ? "world-mode-3d" : "world-mode-isometric"}`}>
     <div className="game-canvas" ref={mountRef} aria-label={`Dunia ${worldMode === "3d" ? "3D" : "isometrik"} ${props.districtName}`} />
     {props.homeInteriorPlot && <HomeInterior
       plotCode={props.homeInteriorPlot.plot_code}
@@ -681,6 +682,7 @@ export function IsometricGame(props: Props) {
     {navigationOpen && <div className="game-nav-panel" aria-label="Navigasi tujuan">
       <div><b>Navigasi Kota</b><button type="button" aria-label="Tutup navigasi" onClick={() => setNavigationOpen(false)}>×</button></div>
       <small>{navigationStatus}</small>
+      {personalHome && <button type="button" onClick={() => { enterHome(personalHome.id); setNavigationOpen(false); }}><span>⌂</span><b>Masuk ke rumah pribadi</b><small>Buka interior rumahmu sekarang</small></button>}
       {navigationDestinations.map((destination) => <button key={destination.id} type="button" onClick={() => {
         if (worldMode !== "3d" || !controlsRef.current?.navigateTo) {
           setNavigationStatus("Navigasi otomatis tersedia di mode 3D");

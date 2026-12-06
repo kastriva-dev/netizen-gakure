@@ -497,19 +497,19 @@ export function createWorldSceneClass(Phaser: typeof PhaserNS, ctx: SceneContext
         return;
       }
 
-      // Pintu rumah pribadi hanya dapat dimasuki pemiliknya.
-      if (ctx.userId && ctx.claimedPlotId) {
-        const home = ctx.plots.find((plot) => plot.id === ctx.claimedPlotId && plot.owner_id === ctx.userId);
-        const homeBuilding = home && ctx.buildings.some((building) => building.plot_id === home.id && building.owner_id === ctx.userId);
-        if (home && homeBuilding) {
-          const tx = home.grid_x - Math.min(...ctx.plots.map((p) => p.grid_x)) + (layout.columns - layout.plotColumns) / 2;
-          const ty = home.grid_y - Math.min(...ctx.plots.map((p) => p.grid_y)) + (layout.rows - layout.plotRows) / 2;
-          if (Math.hypot(tx - this.gridX, ty - this.gridY) < 2.3) {
-            hooks.sfx("door");
-            hooks.enterHome(home.id);
-            return;
-          }
+      // Pintu rumah pribadi: gunakan posisi bangunan setelah relokasi plot tepi air/jalan.
+      if (ctx.userId) {
+        const homes = ctx.plots.filter((plot) => plot.owner_id === ctx.userId && ctx.buildings.some((building) => building.plot_id === plot.id && building.owner_id === ctx.userId));
+        let nearestHome: { id: string; distance: number } | null = null;
+        for (const home of homes) {
+          const tile = layout.plotRenderTiles.get(home.id) ?? {
+            x: home.grid_x - Math.min(...ctx.plots.map((p) => p.grid_x)) + (layout.columns - layout.plotColumns) / 2,
+            y: home.grid_y - Math.min(...ctx.plots.map((p) => p.grid_y)) + (layout.rows - layout.plotRows) / 2,
+          };
+          const distance = Math.hypot(tile.x - this.gridX, tile.y - this.gridY);
+          if (distance < 2.8 && (!nearestHome || distance < nearestHome.distance)) nearestHome = { id: home.id, distance };
         }
+        if (nearestHome) { hooks.sfx("door"); hooks.enterHome(nearestHome.id); return; }
       }
 
       // Masuk kendaraan.

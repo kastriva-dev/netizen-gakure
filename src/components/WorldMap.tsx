@@ -128,7 +128,7 @@ export function WorldMap({
           {selectedPlot.owner_id ? <>
             <div className="plot-facts"><span>Pemilik</span><b>{profile && selectedPlot.owner_id === profile.id ? "Milikmu" : "Warga Netizen Gakure"}</b><span>Status lahan</span><b>{plotBuilding ? "Bangunan berdiri" : plotConstruction ? "Sedang dibangun" : "Lahan warga"}</b></div>
             {plotBuilding && <p className="sheet-note"><b>{selectedBuildingType?.name ?? "Bangunan warga"}</b> telah berdiri di petak ini dan menjadi bagian dari kehidupan distrik.</p>}
-            {profile && selectedPlot.id === claimedPlotId && plotBuilding && plotBuilding.owner_id === profile.id && <button className="home-enter-button" type="button" onClick={() => setActiveHomePlotId(selectedPlot.id)}>Masuk ke rumahku <span>⌂</span></button>}
+            {profile && plotBuilding && plotBuilding.owner_id === profile.id && <button className="home-enter-button" type="button" onClick={() => setActiveHomePlotId(selectedPlot.id)}>Masuk ke rumahku <span>⌂</span></button>}
             {plotConstruction && <ConstructionProgress construction={plotConstruction} own={selectedPlot.owner_id === profile?.id} />}
             {plotConstruction && selectedPlot.owner_id !== profile?.id && profile && <ActionForm action={helpConstruction} button="Bantu pembangunan · percepat 5 menit"><input type="hidden" name="construction" value={plotConstruction.id} /></ActionForm>}
           </> : <>

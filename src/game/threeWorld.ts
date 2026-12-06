@@ -436,10 +436,11 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
     options.onNavigationChange(status);
   };
   const interact = () => {
-    const home = options.claimedPlotId ? plotPoints.get(options.claimedPlotId) : null;
-    const ownsHome = home && options.userId && options.buildings.some((building) => building.plot_id === home.plot.id && building.owner_id === options.userId);
-    if (ownsHome && home && Math.hypot(home.x - playerX, home.z - playerZ) < 16) {
-      options.enterHome(home.plot.id);
+    const homes = [...plotPoints.values()].filter((point) => point.plot.owner_id === options.userId && options.userId && options.buildings.some((building) => building.plot_id === point.plot.id && building.owner_id === options.userId));
+    const nearestHome = homes.map((point) => ({ point, distance: Math.hypot(point.x - playerX, point.z - playerZ) }))
+      .filter((entry) => entry.distance < 16).sort((a, b) => a.distance - b.distance)[0];
+    if (nearestHome) {
+      options.enterHome(nearestHome.point.plot.id);
       return;
     }
     let nearest: { plot: Plot; distance: number } | null = null;
