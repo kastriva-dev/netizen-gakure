@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function MapPage() {
   if (!hasSupabaseConfig) {
-    return <main className="world-fallback"><Link className="world-brand" href="/">✦ NETIZEN GAKURE</Link><section className="world-empty"><span>⌂</span><h1>Hubungkan Supabase</h1><p>Konfigurasikan environment dan terapkan migrasi untuk membuka dunia Netizen Gakure.</p><Link href="/login">Kembali ke halaman utama</Link></section></main>;
+    return <main className="world-fallback"><Link className="world-brand" href="/"><span className="brand-mark" aria-hidden="true"/><span>NETIZEN <b>GAKURE</b></span></Link><section className="world-empty"><span>⌂</span><h1>Hubungkan Supabase</h1><p>Konfigurasikan environment dan terapkan migrasi untuk membuka dunia Netizen Gakure.</p><Link href="/login">Kembali ke halaman utama</Link></section></main>;
   }
 
   const supabase = await createClient();

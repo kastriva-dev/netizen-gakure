@@ -73,7 +73,7 @@ export function WorldMap({
   return (
     <main className="world-app">
       <header className="world-header">
-        <Link className="world-brand" href="/"><span className="brand-mark">✦</span><span>NETIZEN <b>GAKURE</b><small>DUNIA MILIK WARGA</small></span></Link>
+        <Link className="world-brand" href="/"><span className="brand-mark" aria-hidden="true"/><span>NETIZEN <b>GAKURE</b><small>DUNIA MILIK WARGA</small></span></Link>
         <div className="world-player">
           <span className="player-avatar">{profile?.character_name?.slice(0, 1).toUpperCase() ?? "✦"}</span>
           <span><b>{profile?.character_name ?? "Penjelajah"}</b><small>{profile ? (professionName ?? "Warga") + " · Lv. " + profile.level : "Lihat republik"}</small></span>
