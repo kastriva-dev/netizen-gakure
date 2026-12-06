@@ -49,6 +49,7 @@ export interface SceneContext {
 
 export interface WorldControls {
   zoom: (amount: number) => void;
+  navigateTo?: (destination: { id: string; label: string }) => void;
   interact: () => void;
   setTouch: (x: number, y: number) => void;
   setTouchRun: (active: boolean) => void;

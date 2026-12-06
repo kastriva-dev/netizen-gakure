@@ -16,6 +16,7 @@ type ThreeWorldOptions = {
   publishEmote: (emote: string) => void;
   selectPlot: (plot: Plot) => void;
   missionEvent: (id: string, amount?: number) => void;
+  onNavigationChange: (status: string) => void;
   setPlayerPos: (x01: number, y01: number) => void;
   onReady: () => void;
 };
@@ -279,6 +280,13 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
     }
   }
 
+  const shopX = -CITY_HALF + 50;
+  const shopZ = ROAD_STEP / 2 + 18;
+  const toolShop = makeHouse(shopX, shopZ, 0xd6bd83, "TOKO PERKAKAS");
+  toolShop.scale.set(1.2, 1.15, 1.2);
+  scene.add(toolShop);
+  houseObstacles.push({ x: shopX, z: shopZ, halfX: 5.4, halfZ: 5 });
+
   const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x71634b, roughness: 0.96 });
   const wireMaterial = new THREE.MeshStandardMaterial({ color: 0x343a36, roughness: 0.9, metalness: 0.22 });
   const insulatorMaterial = new THREE.MeshStandardMaterial({ color: 0xd6d1c1, roughness: 0.56 });
@@ -409,6 +417,75 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   const collidesWithHouse = (x: number, z: number) => houseObstacles.some((obstacle) =>
     Math.abs(x - obstacle.x) < obstacle.halfX + 0.48 && Math.abs(z - obstacle.z) < obstacle.halfZ + 0.48,
   );
+  const navGridStep = 5;
+  const navGridSize = Math.floor((CITY_HALF * 2) / navGridStep) + 1;
+  let route: THREE.Vector3[] = [];
+  let routeIndex = 0;
+  let routeLine: THREE.Line | null = null;
+  let destinationId = "";
+  let destinationLabel = "";
+  const routeMaterial = new THREE.LineDashedMaterial({ color: 0xf0c65e, dashSize: 2.2, gapSize: 1.1, linewidth: 2 });
+  const cancelRoute = (status = "Navigasi dibatalkan") => {
+    route = []; routeIndex = 0; destinationId = ""; destinationLabel = "";
+    if (routeLine) { scene.remove(routeLine); routeLine.geometry.dispose(); routeLine = null; }
+    options.onNavigationChange(status);
+  };
+  const findRoute = (targetX: number, targetZ: number) => {
+    const nodeAt = (x: number, z: number) => {
+      const col = clamp(Math.round((x + CITY_HALF) / navGridStep), 0, navGridSize - 1);
+      const row = clamp(Math.round((z + CITY_HALF) / navGridStep), 0, navGridSize - 1);
+      return { col, row, index: row * navGridSize + col };
+    };
+    const start = nodeAt(playerX, playerZ);
+    const goal = nodeAt(targetX, targetZ);
+    const count = navGridSize * navGridSize;
+    const previous = new Int32Array(count); previous.fill(-2);
+    const queue = new Int32Array(count); let head = 0; let tail = 0;
+    queue[tail++] = start.index; previous[start.index] = -1;
+    const directions = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]] as const;
+    while (head < tail && previous[goal.index] === -2) {
+      const current = queue[head++];
+      const col = current % navGridSize; const row = Math.floor(current / navGridSize);
+      for (const [dx, dz] of directions) {
+        const nextCol = col + dx; const nextRow = row + dz;
+        if (nextCol < 0 || nextRow < 0 || nextCol >= navGridSize || nextRow >= navGridSize) continue;
+        const nextIndex = nextRow * navGridSize + nextCol;
+        if (previous[nextIndex] !== -2) continue;
+        const x = nextCol * navGridStep - CITY_HALF; const z = nextRow * navGridStep - CITY_HALF;
+        if (collidesWithHouse(x, z)) continue;
+        if (dx && dz && (collidesWithHouse(x - dx * navGridStep, z) || collidesWithHouse(x, z - dz * navGridStep))) continue;
+        previous[nextIndex] = current; queue[tail++] = nextIndex;
+      }
+    }
+    if (previous[goal.index] === -2) return null;
+    const points: THREE.Vector3[] = [];
+    let cursor = goal.index;
+    while (cursor !== -1) {
+      const col = cursor % navGridSize; const row = Math.floor(cursor / navGridSize);
+      points.push(new THREE.Vector3(col * navGridStep - CITY_HALF, 0.34, row * navGridStep - CITY_HALF));
+      cursor = previous[cursor];
+    }
+    points.reverse();
+    return points;
+  };
+  const beginNavigation = (destination: { id: string; label: string }) => {
+    let targetX = shopX; let targetZ = shopZ + 7;
+    if (destination.id.startsWith("home:")) {
+      const target = plotPoints.get(destination.id.slice(5));
+      if (!target) { options.onNavigationChange("Rumah tidak ditemukan"); return; }
+      targetX = target.x; targetZ = target.z + 6;
+    }
+    const nextRoute = findRoute(targetX, targetZ);
+    if (!nextRoute?.length) { options.onNavigationChange("Rute belum tersedia"); return; }
+    if (routeLine) { scene.remove(routeLine); routeLine.geometry.dispose(); }
+    route = nextRoute; routeIndex = route.length > 1 ? 1 : 0; destinationId = destination.id; destinationLabel = destination.label;
+    const geometry = new THREE.BufferGeometry().setFromPoints(route);
+    routeLine = new THREE.Line(geometry, routeMaterial);
+    routeLine.computeLineDistances();
+    routeLine.renderOrder = 5;
+    scene.add(routeLine);
+    options.onNavigationChange(`Menuju ${destination.label}`);
+  };
   const resize = () => {
     const rect = container.getBoundingClientRect();
     const width = Math.max(1, rect.width); const height = Math.max(1, rect.height);
@@ -460,9 +537,23 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
     const xInput = Number(keys.has("d") || keys.has("arrowright")) - Number(keys.has("a") || keys.has("arrowleft")) + touchX;
     const zInput = Number(keys.has("s") || keys.has("arrowdown")) - Number(keys.has("w") || keys.has("arrowup")) + touchY;
     const magnitude = Math.hypot(xInput, zInput);
-    movement = magnitude > 0.08 ? { x: xInput / magnitude, z: zInput / magnitude } : { x: 0, z: 0 };
+    const manualMovement = magnitude > 0.08;
+    if (manualMovement && route.length) cancelRoute("Navigasi dihentikan · kontrol manual");
+    if (!manualMovement && route.length) {
+      const waypoint = route[routeIndex];
+      if (!waypoint || Math.hypot(waypoint.x - playerX, waypoint.z - playerZ) < 2.2) {
+        routeIndex++;
+        if (routeIndex >= route.length) cancelRoute(`Tiba di ${destinationLabel || "tujuan"}`);
+      }
+      const next = route[routeIndex];
+      if (next) {
+        const dx = next.x - playerX; const dz = next.z - playerZ; const length = Math.hypot(dx, dz) || 1;
+        movement = { x: dx / length, z: dz / length };
+      } else movement = { x: 0, z: 0 };
+    } else movement = manualMovement ? { x: xInput / magnitude, z: zInput / magnitude } : { x: 0, z: 0 };
+    const isMoving = Math.hypot(movement.x, movement.z) > 0.01;
     const speed = running || keys.has("shift") ? 8.2 : 4.8;
-    if (magnitude > 0.08) {
+    if (isMoving) {
       const nextX = clamp(playerX + movement.x * speed * dt, -CITY_HALF + 8, CITY_HALF - 8);
       const nextZ = clamp(playerZ + movement.z * speed * dt, -CITY_HALF + 8, CITY_HALF - 8);
       // Gerak per sumbu membuat pemain tetap bisa meluncur di sepanjang dinding rumah.
@@ -514,6 +605,7 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
 
   return {
     zoom(amount) { cameraDistance = clamp(cameraDistance * (1 - amount), 18, 90); },
+    navigateTo: beginNavigation,
     interact() {
       let nearest: { plot: Plot; distance: number } | null = null;
       for (const point of plotPoints.values()) {

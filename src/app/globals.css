@@ -17,6 +17,9 @@
 .game-tools button{width:38px;height:38px;border:1px solid #d9d2bb;border-radius:12px;background:#fff9e9;color:#423a2d;font-size:20px;box-shadow:0 3px 0 #ccc2a8;cursor:pointer}
 .game-tools button:hover,.game-menu button:hover{background:#f4dfaa}
 .game-tools .game-mode-toggle{width:42px;font-size:11px;font-weight:900;letter-spacing:.4px;color:#174c36}
+.game-nav-panel{position:absolute;z-index:6;top:18px;right:64px;display:grid;gap:8px;width:min(250px,calc(100% - 120px));padding:12px;border:1px solid #d9d2bb;border-radius:16px;background:#fff9ecf2;box-shadow:0 10px 30px #34382d38;backdrop-filter:blur(12px)}
+.game-nav-panel>div{display:flex;align-items:center;justify-content:space-between;color:#174c36;font-size:13px}.game-nav-panel>div button{width:26px;height:26px;border:0;border-radius:8px;background:#eee6d1;font-size:19px;cursor:pointer}
+.game-nav-panel>small{color:#6b7164;font-size:9px;line-height:1.4}.game-nav-panel>button{display:grid;grid-template-columns:26px 1fr;align-items:center;gap:0 7px;padding:8px;border:1px solid #e6dec9;border-radius:11px;background:#f7f1df;text-align:left;cursor:pointer}.game-nav-panel>button:hover{background:#efe2b8}.game-nav-panel>button>span{grid-row:span 2;color:#a17b27;font-size:18px}.game-nav-panel>button>b{color:#354238;font-size:11px}.game-nav-panel>button>small{color:#77796e;font-size:9px}
 .world-mode-3d .game-minimap{display:none}
 .world-mode-3d .game-canvas{background:#c5d4c2}
 .game-volume{position:absolute;z-index:4;top:20px;right:64px;display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid #d9d2bb;border-radius:12px;background:#fff9e9;color:#423a2d;font-size:10px;box-shadow:0 3px 10px #35352524}
@@ -215,3 +218,5 @@
 .minimap-bridge{stroke:#9c7650;stroke-width:2.6;stroke-linecap:round}
 .minimap-poi{fill:#d6ad55;stroke:#fff8e8;stroke-width:.55}
 .minimap-player{fill:#174c36;stroke:#fff9e9;stroke-width:1;filter:drop-shadow(0 0 1px #26332e)}
+
+@media(max-width:760px){.game-nav-panel{top:8px;right:48px;width:min(230px,calc(100% - 88px));padding:10px;gap:7px}.game-nav-panel>button{padding:7px}.game-nav-panel>div>b{font-size:12px}}

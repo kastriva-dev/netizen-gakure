@@ -81,6 +81,8 @@ export function IsometricGame(props: Props) {
   const [connectionState, setConnectionState] = useState("Eksplorasi pribadi");
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
   const [chatOpen, setChatOpen] = useState(false);
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const [navigationStatus, setNavigationStatus] = useState("Pilih tempat tujuan");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState("");
   const [playerPos, setPlayerPos] = useState({ x: 0.5, y: 0.5 });
@@ -310,6 +312,7 @@ export function IsometricGame(props: Props) {
             selectPlot: context.hooks.selectPlot,
             missionEvent: context.hooks.missionEvent,
             setPlayerPos: (x, y) => setPlayerPos({ x, y }),
+            onNavigationChange: setNavigationStatus,
             onReady: () => setEngineReady(true),
           });
           controlsRef.current = controls;
@@ -568,6 +571,14 @@ export function IsometricGame(props: Props) {
     constructionPlotIds: props.constructionPlotIds,
     claimedPlotId: props.claimedPlotId,
   }), [props.plots, props.buildings, props.buildingTypes, props.constructionPlotIds, props.claimedPlotId]);
+  const navigationDestinations = useMemo(() => {
+    const destinations = [{ id: "shop", label: "Toko Perkakas", detail: "Perlengkapan kota" }];
+    const home = props.plots.find((plot) => plot.id === props.claimedPlotId);
+    if (home && props.buildings.some((building) => building.plot_id === home.id && building.owner_id === props.userId)) {
+      destinations.push({ id: `home:${home.id}`, label: `Rumahku · ${home.plot_code}`, detail: "Kembali ke rumah" });
+    }
+    return destinations;
+  }, [props.plots, props.buildings, props.claimedPlotId, props.userId]);
 
   const appearanceField = (
     label: string,
@@ -626,12 +637,27 @@ export function IsometricGame(props: Props) {
 
     <div className="game-tools">
       <button className="game-mode-toggle" type="button" aria-label={worldMode === "3d" ? "Beralih ke peta isometrik" : "Beralih ke dunia 3D"} onClick={() => setWorldMode((mode) => mode === "3d" ? "2.5d" : "3d")}>{worldMode === "3d" ? "2D" : "3D"}</button>
+      <button type="button" aria-label="Buka navigasi tujuan" aria-pressed={navigationOpen} onClick={() => setNavigationOpen((open) => !open)}>➤</button>
       <button type="button" aria-label="Perbesar dunia" onClick={() => controlsRef.current?.zoom(0.12)}>＋</button>
       <button type="button" aria-label="Perkecil dunia" onClick={() => controlsRef.current?.zoom(-0.12)}>−</button>
       <button type="button" aria-label={soundEnabled ? "Matikan suara dunia" : "Aktifkan suara dunia"} aria-pressed={soundEnabled} onClick={() => void toggleSound()}>{soundEnabled ? "♫" : "♪"}</button>
       {props.userId && <button type="button" aria-label="Buka chat warga" aria-pressed={chatOpen} onClick={() => setChatOpen((open) => !open)}>✉</button>}
       <button type="button" aria-label="Buka menu permainan" onClick={() => setMenuOpen((open) => !open)}>☰</button>
     </div>
+
+    {navigationOpen && <div className="game-nav-panel" aria-label="Navigasi tujuan">
+      <div><b>Navigasi Kota</b><button type="button" aria-label="Tutup navigasi" onClick={() => setNavigationOpen(false)}>×</button></div>
+      <small>{navigationStatus}</small>
+      {navigationDestinations.map((destination) => <button key={destination.id} type="button" onClick={() => {
+        if (worldMode !== "3d" || !controlsRef.current?.navigateTo) {
+          setNavigationStatus("Navigasi otomatis tersedia di mode 3D");
+          return;
+        }
+        controlsRef.current.navigateTo(destination);
+        setNavigationOpen(false);
+      }}><span>⌖</span><b>{destination.label}</b><small>{destination.detail}</small></button>)}
+      <small>Panah, WASD, atau joystick menghentikan navigasi otomatis.</small>
+    </div>}
 
     <div className="game-toasts" aria-live="polite">
       {toasts.map((toast) => <div key={toast.id} className={`game-toast ${toast.kind}`}>{toast.text}</div>)}
