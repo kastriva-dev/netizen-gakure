@@ -14,6 +14,7 @@ type ThreeWorldOptions = {
   userId: string | null;
   claimedPlotId: string | null;
   enterHome: (plotId: string) => void;
+  enterShowroom: () => void;
   appearance: Appearance;
   publishPosition: (position: LocalPosition) => void;
   publishEmote: (emote: string) => void;
@@ -271,8 +272,11 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
 
   // Perumahan latar memberi skala kota, sementara rumah terdaftar tetap mengikuti data petak warga.
   const backgroundHouses = new THREE.Group(); scene.add(backgroundHouses);
+  const showroomX = -170;
+  const showroomZ = 155;
   for (let x = -CITY_HALF + 45; x <= CITY_HALF - 45; x += 72) {
     for (let z = -CITY_HALF + 45; z <= CITY_HALF - 45; z += 72) {
+      if (Math.abs(x - showroomX) < 34 && Math.abs(z - showroomZ) < 28) continue;
       if (distanceToStreet(x) < ROAD_WIDTH / 2 + 8 || distanceToStreet(z) < ROAD_WIDTH / 2 + 8) continue;
       if (Math.abs(x) < plotCols * TILE * 0.65 && Math.abs(z) < plotRows * TILE * 0.65) continue;
       const house = makeHouse(x, z, buildingColors[Math.abs(Math.floor(x + z)) % buildingColors.length]);
@@ -289,6 +293,22 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   toolShop.scale.set(1.2, 1.15, 1.2);
   scene.add(toolShop);
   houseObstacles.push({ x: shopX, z: shopZ, halfX: 5.4, halfZ: 5 });
+
+  // Showroom mobil dan motor dengan fasad kaca yang terlihat dari jalan.
+  const showroom = new THREE.Group(); showroom.position.set(showroomX, 0, showroomZ); scene.add(showroom);
+  const showroomWall = new THREE.MeshStandardMaterial({ color: 0xe9e5d9, roughness: 0.8 });
+  const showroomGlass = new THREE.MeshStandardMaterial({ color: 0x8eb3b5, roughness: 0.2, metalness: 0.12, transparent: true, opacity: 0.55 });
+  const showroomGreen = new THREE.MeshStandardMaterial({ color: 0x174c36, roughness: 0.75 });
+  const showroomFloor = new THREE.Mesh(new THREE.BoxGeometry(27, 0.45, 21), new THREE.MeshStandardMaterial({ color: 0xc6bba0, roughness: 0.8 }));
+  showroomFloor.position.y = 0.2; showroomFloor.castShadow = true; showroomFloor.receiveShadow = true; showroom.add(showroomFloor);
+  const showroomBack = new THREE.Mesh(new THREE.BoxGeometry(27, 6.2, 0.5), showroomWall); showroomBack.position.set(0, 3.4, -10.25); showroom.add(showroomBack);
+  for (const side of [-1, 1]) { const wall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6.2, 20.5), showroomWall); wall.position.set(side * 13.25, 3.4, 0); showroom.add(wall); }
+  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(26, 4.3, 0.22), showroomGlass); frontGlass.position.set(0, 2.7, 10.25); showroom.add(frontGlass);
+  for (const x of [-13, -8.7, -4.35, 0, 4.35, 8.7, 13]) { const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 5.6, 0.35), showroomWall); pillar.position.set(x, 2.8, 10.1); showroom.add(pillar); }
+  const showroomRoof = new THREE.Mesh(new THREE.BoxGeometry(27.8, 0.65, 21.8), showroomGreen); showroomRoof.position.set(0, 6.7, 0); showroomRoof.castShadow = true; showroom.add(showroomRoof);
+  const showroomSign = labelSprite("SHOWROOM MOBIL · MOTOR", "#fff4d8"); showroomSign.position.set(0, 7.8, 10.4); showroomSign.scale.set(12, 2.2, 1); showroom.add(showroomSign);
+  for (const x of [-8, 0, 8]) { const light = new THREE.PointLight(0xffe4aa, 15, 22); light.position.set(x, 5.7, 0); showroom.add(light); }
+  houseObstacles.push({ x: showroomX, z: showroomZ, halfX: 14.2, halfZ: 11.2 });
 
   const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x71634b, roughness: 0.96 });
   const wireMaterial = new THREE.MeshStandardMaterial({ color: 0x343a36, roughness: 0.9, metalness: 0.22 });
@@ -436,6 +456,10 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
     options.onNavigationChange(status);
   };
   const interact = () => {
+    if (Math.hypot(showroomX - playerX, showroomZ + 13 - playerZ) < 8 || Math.hypot(showroomX - playerX, showroomZ - playerZ) < 16) {
+      options.enterShowroom();
+      return;
+    }
     const homes = [...plotPoints.values()].filter((point) => point.plot.owner_id === options.userId && options.userId && options.buildings.some((building) => building.plot_id === point.plot.id && building.owner_id === options.userId));
     const nearestHome = homes.map((point) => ({ point, distance: Math.hypot(point.x - playerX, point.z - playerZ) }))
       .filter((entry) => entry.distance < 16).sort((a, b) => a.distance - b.distance)[0];
@@ -491,7 +515,9 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
   };
   const beginNavigation = (destination: { id: string; label: string }) => {
     let targetX = shopX; let targetZ = shopZ + 7;
-    if (destination.id.startsWith("home:")) {
+    if (destination.id === "showroom") {
+      targetX = showroomX; targetZ = showroomZ + 13;
+    } else if (destination.id.startsWith("home:")) {
       const target = plotPoints.get(destination.id.slice(5));
       if (!target) { options.onNavigationChange("Rumah tidak ditemukan"); return; }
       targetX = target.x; targetZ = target.z + 6;

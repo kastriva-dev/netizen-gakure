@@ -31,6 +31,7 @@ import { EMOTE_SET } from "@/game/types";
 import { Minimap } from "@/components/Minimap";
 import { CityMinimap } from "@/components/CityMinimap";
 import { HomeInterior } from "@/components/HomeInterior";
+import { VehicleShowroom } from "@/components/VehicleShowroom";
 
 type Props = {
   districtName: string;
@@ -99,10 +100,11 @@ export function IsometricGame(props: Props) {
   const [inVehicle, setInVehicle] = useState(false);
   const [runActive, setRunActive] = useState(false);
   const [working, setWorking] = useState(false);
+  const [showroomOpen, setShowroomOpen] = useState(false);
 
   useEffect(() => {
-    controlsRef.current?.setSuspended(Boolean(props.homeInteriorPlot));
-  }, [props.homeInteriorPlot]);
+    controlsRef.current?.setSuspended(Boolean(props.homeInteriorPlot) || showroomOpen);
+  }, [props.homeInteriorPlot, showroomOpen]);
   const enterHome = useCallback((plotId: string) => {
     controlsRef.current?.setSuspended(true);
     enterHomeRef.current(plotId);
@@ -111,6 +113,14 @@ export function IsometricGame(props: Props) {
     controlsRef.current?.setSuspended(false);
     props.onLeaveHome();
   }, [props.onLeaveHome]);
+  const enterShowroom = useCallback(() => {
+    controlsRef.current?.setSuspended(true);
+    setShowroomOpen(true);
+  }, []);
+  const leaveShowroom = useCallback(() => {
+    controlsRef.current?.setSuspended(false);
+    setShowroomOpen(false);
+  }, []);
 
   const toastId = useRef(0);
   const pushToast = useCallback((text: string, kind: Toast["kind"] = "info") => {
@@ -332,6 +342,7 @@ export function IsometricGame(props: Props) {
             userId: props.userId,
             claimedPlotId: props.claimedPlotId,
             enterHome,
+            enterShowroom,
             appearance: bootAppearance,
             publishPosition: context.hooks.publishPosition,
             publishEmote: context.hooks.publishEmote,
@@ -598,7 +609,10 @@ export function IsometricGame(props: Props) {
     claimedPlotId: props.claimedPlotId,
   }), [props.plots, props.buildings, props.buildingTypes, props.constructionPlotIds, props.claimedPlotId]);
   const navigationDestinations = useMemo(() => {
-    const destinations = [{ id: "shop", label: "Toko Perkakas", detail: "Perlengkapan kota" }];
+    const destinations = [
+      { id: "shop", label: "Toko Perkakas", detail: "Perlengkapan kota" },
+      { id: "showroom", label: "Showroom Kendaraan", detail: "Mobil dan motor" },
+    ];
     const home = props.plots.find((plot) => plot.id === props.claimedPlotId);
     if (home && props.buildings.some((building) => building.plot_id === home.id && building.owner_id === props.userId)) {
       destinations.push({ id: `home:${home.id}`, label: `Rumahku · ${home.plot_code}`, detail: "Kembali ke rumah" });
@@ -626,13 +640,14 @@ export function IsometricGame(props: Props) {
     </label>
   );
 
-  return <div className={`game-shell ${props.homeInteriorPlot ? "home-open" : ""} ${worldMode === "3d" ? "world-mode-3d" : "world-mode-isometric"}`}>
+  return <div className={`game-shell ${props.homeInteriorPlot || showroomOpen ? "home-open" : ""} ${worldMode === "3d" ? "world-mode-3d" : "world-mode-isometric"}`}>
     <div className="game-canvas" ref={mountRef} aria-label={`Dunia ${worldMode === "3d" ? "3D" : "isometrik"} ${props.districtName}`} />
     {props.homeInteriorPlot && <HomeInterior
       plotCode={props.homeInteriorPlot.plot_code}
       characterName={props.characterName}
       onExit={leaveHome}
     />}
+    {showroomOpen && <VehicleShowroom onExit={leaveShowroom} />}
     {!engineReady && !error && <div className="game-loading">Membangun dunia {props.districtName}…</div>}
     {error && <div className="game-error" role="alert">{error}</div>}
 
@@ -682,6 +697,7 @@ export function IsometricGame(props: Props) {
     {navigationOpen && <div className="game-nav-panel" aria-label="Navigasi tujuan">
       <div><b>Navigasi Kota</b><button type="button" aria-label="Tutup navigasi" onClick={() => setNavigationOpen(false)}>×</button></div>
       <small>{navigationStatus}</small>
+      <button type="button" onClick={() => { enterShowroom(); setNavigationOpen(false); }}><span>🚘</span><b>Masuk ke showroom</b><small>Lihat dan pilih model mobil atau motor</small></button>
       {personalHome && <button type="button" onClick={() => { enterHome(personalHome.id); setNavigationOpen(false); }}><span>⌂</span><b>Masuk ke rumah pribadi</b><small>Buka interior rumahmu sekarang</small></button>}
       {navigationDestinations.map((destination) => <button key={destination.id} type="button" onClick={() => {
         if (worldMode !== "3d" || !controlsRef.current?.navigateTo) {
