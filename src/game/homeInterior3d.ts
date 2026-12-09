@@ -9,8 +9,9 @@ export type HomeRoomControls = {
 
 type Blocker = { x: number; z: number; halfX: number; halfZ: number };
 
-function box(parent: THREE.Group, size: [number, number, number], color: THREE.ColorRepresentation, position: [number, number, number], material: THREE.MeshStandardMaterial = new THREE.MeshStandardMaterial({ color, roughness: 0.88 })) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+function box(parent: THREE.Group, size: [number, number, number], color: THREE.ColorRepresentation | THREE.MeshStandardMaterial, position: [number, number, number], material?: THREE.MeshStandardMaterial) {
+  const surface = color instanceof THREE.MeshStandardMaterial ? color : material ?? new THREE.MeshStandardMaterial({ color, roughness: 0.88 });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), surface);
   mesh.position.set(...position);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
