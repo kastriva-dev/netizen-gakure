@@ -15,7 +15,7 @@ export default async function MarketPage() {
   const supabase=await createClient();
   const {data:{user}}=await supabase.auth.getUser();
   if(!user) redirect("/login");
-  const [catalog,inventory,wallet,vitals,profile,recipes,ingredients,listings]=await Promise.all([
+  const [catalog,inventory,wallet,vitals,profile,recipes,ingredients,listings,activity]=await Promise.all([
     supabase.from("item_catalog").select("id,slug,name,description,category,buy_price,sell_price,icon,usable").eq("active",true).order("category").order("buy_price"),
     supabase.from("inventory").select("item_id,quantity,item_catalog(id,name,description,category,buy_price,sell_price,icon,usable)").eq("owner_id",user.id).gt("quantity",0),
     supabase.from("wallets").select("balance").eq("owner_id",user.id).eq("currency","WGC").maybeSingle(),
@@ -24,6 +24,7 @@ export default async function MarketPage() {
     supabase.from("craft_recipes").select("output_item_id,output_quantity").eq("active",true),
     supabase.from("craft_recipe_ingredients").select("output_item_id,item_id,quantity"),
     supabase.from("player_market_listings").select("id,seller_id,item_id,quantity,unit_price,status,created_at,item_catalog(id,name,icon)").or(`status.eq.active,seller_id.eq.${user.id}`).order("created_at",{ascending:false}).limit(60),
+    supabase.from("activities").select("id,kind,message,created_at").eq("owner_id",user.id).in("kind",["market","item","gather","craft"]).order("created_at",{ascending:false}).limit(20),
   ]);
   const sellerIds=Array.from(new Set((listings.data??[]).map((listing)=>listing.seller_id)));
   const sellerNamesResult=sellerIds.length?await supabase.from("market_seller_names").select("id,character_name").in("id",sellerIds):{data:[]};
@@ -45,6 +46,9 @@ export default async function MarketPage() {
     </section>
     <section className="market-section inventory-section"><div className="market-section-heading"><div><small>EKONOMI ANTARWARGA</small><h2>Lapak warga</h2></div><span>Barang ditahan aman sampai dibeli atau ditarik</span></div>
       {listings.data?.length?<div className="inventory-grid">{listings.data.map((listing)=>{const item=Array.isArray(listing.item_catalog)?listing.item_catalog[0]:listing.item_catalog;if(!item)return null;const own=listing.seller_id===user.id;return <article className="inventory-item" key={listing.id}><span className="market-item-icon">{item.icon}</span><div className="inventory-copy"><h3>{item.name} · {listing.quantity} buah</h3><small>{fmt(listing.unit_price)} WGC/buah · lapak {sellerNames.get(listing.seller_id)??"Warga"}</small></div><div className="inventory-actions">{listing.status==="active"?(own?<ActionForm action={cancelPlayerMarketListing} button="Tarik lapak"><input type="hidden" name="listing" value={listing.id}/></ActionForm>:<ActionForm action={buyPlayerMarketListing} button={`Beli · ${fmt(listing.unit_price*listing.quantity)} WGC`}><input type="hidden" name="listing" value={listing.id}/></ActionForm>):<span className="listing-status">{listing.status==="sold"?"Terjual":"Ditarik"}</span>}</div></article>})}</div>:<div className="market-empty"><span>🤝</span><b>Belum ada lapak warga</b><p>Pasang barang dari tasmu; warga lain dapat membelinya dengan WGC.</p></div>}
+    </section>
+    <section className="market-section inventory-section"><div className="market-section-heading"><div><small>CATATAN PERJALANAN</small><h2>Aktivitas terakhir</h2></div><span>{activity.data?.length??0} aktivitas terbaru</span></div>
+      {activity.data?.length?<div className="activity-list">{activity.data.map((entry)=>{const icon=entry.kind==="gather"?"🪵":entry.kind==="craft"?"🛠️":entry.kind==="item"?"🎒":"🤝";const time=new Date(entry.created_at).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"});return <article key={entry.id}><span>{icon}</span><div><p>{entry.message}</p><time dateTime={entry.created_at}>{time}</time></div></article>})}</div>:<div className="market-empty"><span>📜</span><b>Belum ada aktivitas</b><p>Transaksi dan kegiatanmu di pasar akan tercatat di sini.</p></div>}
     </section>
     <footer className="market-footer"><span>Transaksi dan resep divalidasi di server; hasil rakitan masuk ke tas warga.</span><Link href="/dashboard">Profil & dompet →</Link></footer>
   </main>;
