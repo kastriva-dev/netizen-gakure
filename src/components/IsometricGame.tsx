@@ -833,6 +833,7 @@ export function IsometricGame(props: Props) {
             <button type="button" onClick={() => publishEmoteRef.current("👋")}>Sapa 👋</button>
           </div>
         ))}
+        <Link className="friends-shortcut" href="/friends">Kelola daftar teman ↗</Link>
       </div>}
 
       {menuTab === "pengaturan" && <div className="game-settings">
