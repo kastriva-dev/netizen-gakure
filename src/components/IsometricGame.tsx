@@ -55,6 +55,8 @@ type Props = {
   homeInteriorPlot: Plot | null;
   onEnterHome: (plotId: string) => void;
   onLeaveHome: () => void;
+  gameStarted: boolean;
+  onGameReady: () => void;
 };
 
 type Toast = { id: number; text: string; kind: "info" | "success" | "error" };
@@ -103,8 +105,8 @@ export function IsometricGame(props: Props) {
   const [showroomOpen, setShowroomOpen] = useState(false);
 
   useEffect(() => {
-    controlsRef.current?.setSuspended(Boolean(props.homeInteriorPlot) || showroomOpen);
-  }, [props.homeInteriorPlot, showroomOpen]);
+    controlsRef.current?.setSuspended(Boolean(props.homeInteriorPlot) || showroomOpen || !props.gameStarted);
+  }, [props.homeInteriorPlot, showroomOpen, props.gameStarted]);
   const enterHome = useCallback((plotId: string) => {
     controlsRef.current?.setSuspended(true);
     enterHomeRef.current(plotId);
@@ -354,6 +356,7 @@ export function IsometricGame(props: Props) {
           });
           controlsRef.current = controls;
           disposeThreeWorld = controls.destroy;
+          props.onGameReady();
           return;
         }
 
@@ -383,6 +386,7 @@ export function IsometricGame(props: Props) {
           if (scene?.controls) {
             controlsRef.current = scene.controls();
             setEngineReady(true);
+            props.onGameReady();
             window.clearInterval(poll);
           }
         }, 120);
@@ -648,7 +652,7 @@ export function IsometricGame(props: Props) {
       onExit={leaveHome}
     />}
     {showroomOpen && <VehicleShowroom onExit={leaveShowroom} />}
-    {!engineReady && !error && <div className="game-loading">Membangun dunia {props.districtName}…</div>}
+    {!engineReady && !error && <div className="game-loading"><div className="loading-card"><span className="loading-emblem"><img src="/netizen-gakure-emblem.png" alt=""/></span><small>NETIZEN GAKURE</small><b>Menyiapkan dunia</b><span>{props.districtName} · membangun lingkungan permainan</span><i className="loading-meter"><i/></i><em>MEMUAT PETA · WARGA · SUASANA</em></div></div>}
     {error && <div className="game-error" role="alert">{error}</div>}
 
     <div className="game-hud">

@@ -53,6 +53,8 @@ export function WorldMap({
   const [districtId, setDistrictId] = useState(districts[0]?.id ?? "");
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
   const [activeHomePlotId, setActiveHomePlotId] = useState<string | null>(null);
+  const [gameStarted, setGameStarted] = useState(false);
+  const [gameReady, setGameReady] = useState(false);
   const leaveHome = useCallback(() => setActiveHomePlotId(null), []);
   const district = districts.find((item) => item.id === districtId) ?? districts[0];
   const displayedDistrictName = districtLabel(district?.name ?? "Dunia Netizen Gakure");
@@ -119,6 +121,8 @@ export function WorldMap({
             homeInteriorPlot={districtPlots.find((plot) => plot.id === activeHomePlotId) ?? null}
             onEnterHome={setActiveHomePlotId}
             onLeaveHome={leaveHome}
+            gameStarted={gameStarted}
+            onGameReady={() => setGameReady(true)}
           /> : <div className="world-empty"><span>⌂</span><b>Belum ada petak di distrik ini</b><small>Jalankan seed data untuk menyiapkan peta awal.</small></div>}
           <div className="map-legend"><span><i className="legend-free" /> Tersedia</span><span><i className="legend-owned" /> Milik warga</span><span><i className="legend-house">⌂</i> Bangunan</span></div>
         </div>
@@ -141,6 +145,20 @@ export function WorldMap({
           {profile && selectedPlot.owner_id === profile.id && !plotBuilding && !plotConstruction && (hasStarterHome || ownsAnyBuilding) && <div className="plot-build" id="build"><h3>Bangun di petakmu</h3><p>Pilih bangunan. Biaya dipotong aman dari dompet WGC.</p><ActionForm action={startConstruction} button="Mulai membangun"><input type="hidden" name="plot" value={selectedPlot.id} /><select name="building" defaultValue="" required aria-label="Jenis bangunan"><option value="" disabled>Pilih bangunan</option>{buildingTypes.filter((item) => item.cost_gem === 0).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.cost_wgc === 0 ? "Gratis" : formatNumber(item.cost_wgc) + " WGC"}</option>)}</select></ActionForm></div>}
         </aside>}
       </section>
+
+      {!gameStarted && <section className="game-intro" role="dialog" aria-modal="true" aria-label="Layar pembuka Netizen Gakure">
+        <div className="intro-atmosphere" aria-hidden="true"><i/><i/><i/><i/><i/></div>
+        <div className="intro-card">
+          <img className="intro-logo" src="/netizen-gakure-emblem.png" alt="" />
+          <small>SEBUAH DUNIA MILIK WARGA</small>
+          <h1>NETIZEN <em>GAKURE</em></h1>
+          <p>Temukan tempatmu. Bangun rumahmu. Bentuk masa depan negeri.</p>
+          <div className="intro-world-status"><span className={gameReady ? "online" : "loading"}/>{gameReady ? "DUNIA SIAP DIJELAJAHI" : "MENYIAPKAN DUNIA KOTA KEMBANG"}</div>
+          <button className="intro-start" type="button" disabled={!gameReady} onClick={() => setGameStarted(true)}>{gameReady ? <>MULAI BERMAIN <span>▶</span></> : <><i/> MEMUAT DUNIA</>}</button>
+          <div className="intro-hints"><span>WASD / PANAH <b>BERGERAK</b></span><i/><span>E <b>INTERAKSI</b></span><i/><span>SHIFT <b>BERLARI</b></span></div>
+          <small className="intro-version">KOTA KEMBANG · REPUBLIK VIRTUAL</small>
+        </div>
+      </section>}
 
       <nav className="world-dock" aria-label="Navigasi dunia">
         <Link className="dock-active" href="/map"><span>⌂</span><small>Dunia</small></Link>
