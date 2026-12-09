@@ -834,6 +834,7 @@ export function IsometricGame(props: Props) {
       </div>}
 
       <div className="game-menu-actions">
+        <Link href={props.userId ? "/market" : "/login"}>{props.userId ? "Tas & Pasar" : "Masuk untuk membuka pasar"}</Link>
         <Link href={props.userId ? "/dashboard" : "/login"}>{props.userId ? "Dashboard warga" : "Masuk sebagai warga"}</Link>
         <button type="button" onClick={() => setMenuOpen(false)}>Kembali bermain</button>
       </div>
