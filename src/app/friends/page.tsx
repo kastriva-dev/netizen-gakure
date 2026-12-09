@@ -41,8 +41,8 @@ export default async function FriendsPage() {
       {incoming.length ? incoming.map((row) => <article className="friend-row" key={row.id}>
         <span className="friend-avatar">{(names.get(row.requester_id) ?? "W").slice(0, 1).toUpperCase()}</span><b>{names.get(row.requester_id) ?? "Warga"}</b>
         <div className="friend-actions">
-          <ActionForm action={respondFriendRequest} button="Terima"><input type="hidden" name="friendship" value={row.id}/><input type="hidden" name="accept" value="true"/></ActionForm>
-          <ActionForm action={respondFriendRequest} button="Tolak"><input type="hidden" name="friendship" value={row.id}/><input type="hidden" name="accept" value="false"/></ActionForm>
+          <ActionForm action={respondFriendRequest} button="Terima" activity="social"><input type="hidden" name="friendship" value={row.id}/><input type="hidden" name="accept" value="true"/></ActionForm>
+          <ActionForm action={respondFriendRequest} button="Tolak" activity="social"><input type="hidden" name="friendship" value={row.id}/><input type="hidden" name="accept" value="false"/></ActionForm>
         </div>
       </article>) : <p className="friends-empty">Belum ada permintaan pertemanan baru.</p>}
     </section>
@@ -54,7 +54,7 @@ export default async function FriendsPage() {
     <section className="friends-panel"><small>KOMUNITASMU</small><h2>Daftar teman <span>{friends.length}</span></h2>
       {friends.length ? friends.map((row) => <article className="friend-row" key={row.id}>
         <span className="friend-avatar">{(names.get(otherId(row)) ?? "W").slice(0, 1).toUpperCase()}</span><b>{names.get(otherId(row)) ?? "Warga"}</b>
-        <ActionForm action={removeFriend} button="Hapus"><input type="hidden" name="friendship" value={row.id}/></ActionForm>
+        <ActionForm action={removeFriend} button="Hapus" activity="social"><input type="hidden" name="friendship" value={row.id}/></ActionForm>
       </article>) : <p className="friends-empty">Teman yang menerima permintaanmu akan muncul di sini.</p>}
     </section>
   </main>;

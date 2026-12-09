@@ -18,7 +18,7 @@ export function CitizenSearch() {
     {state.results?.map((citizen) => <article className="friend-row" key={citizen.id}>
       <span className="friend-avatar">{citizen.character_name.slice(0, 1).toUpperCase()}</span>
       <b>{citizen.character_name}</b>
-      <ActionForm action={requestFriend} button="Tambah teman"><input type="hidden" name="target" value={citizen.id} /></ActionForm>
+      <ActionForm action={requestFriend} button="Tambah teman" activity="social"><input type="hidden" name="target" value={citizen.id} /></ActionForm>
     </article>)}
     {state.results?.length === 0 && !state.error && <p className="friends-empty">Cari warga untuk mengirim permintaan pertemanan.</p>}
   </section>;
