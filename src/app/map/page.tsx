@@ -30,6 +30,18 @@ export default async function MapPage() {
   const professionId = profileResult.data?.profession_id;
   const professionResult = professionId ? await supabase.from("professions").select("name,slug").eq("id", professionId).maybeSingle() : { data: null };
   const jobsResult = professionId ? await supabase.from("jobs").select("id,name,reward_wgc,cooldown_seconds").eq("profession_id", professionId).eq("active", true) : { data: [] };
+  const [decorInventoryResult,placedDecorResult] = user ? await Promise.all([
+    supabase.from("inventory").select("item_id,quantity,item_catalog(id,slug,name,icon,category)").eq("owner_id",user.id).gt("quantity",0),
+    supabase.from("home_decorations").select("id,plot_id,item_id,slot,item_catalog(id,slug,name,icon)").eq("owner_id",user.id),
+  ]) : [{data:[]},{data:[]}];
+  const decorInventory=(decorInventoryResult.data??[]).flatMap((entry)=>{
+    const item=Array.isArray(entry.item_catalog)?entry.item_catalog[0]:entry.item_catalog;
+    return item?.category==="decor"?[{id:entry.item_id,slug:item.slug,name:item.name,icon:item.icon,quantity:entry.quantity}]:[];
+  });
+  const placedDecorations=(placedDecorResult.data??[]).flatMap((entry)=>{
+    const item=Array.isArray(entry.item_catalog)?entry.item_catalog[0]:entry.item_catalog;
+    return item?[{id:entry.id,plot_id:entry.plot_id,item_id:entry.item_id,slot:entry.slot,slug:item.slug,name:item.name,icon:item.icon}]:[];
+  });
 
   return <WorldMap
     districts={districtResult.data ?? []}
@@ -45,5 +57,7 @@ export default async function MapPage() {
     wallets={walletResult.data ?? []}
     claimedPlotId={claimResult.data?.plot_id ?? null}
     announcement={announcementResult.data}
+    decorInventory={decorInventory}
+    placedDecorations={placedDecorations}
   />;
 }

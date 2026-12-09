@@ -25,7 +25,7 @@ import { MISSIONS, addSteps, advanceMission, getMissionProgress } from "@/game/m
 import type { SceneContext, WorldControls } from "@/game/scene";
 import { getWorldClock } from "@/game/time";
 import type {
-  Announcement, ChatMessage, JobInfo, NpcDialog, Plot, Building, BuildingType, RemotePlayer,
+  Announcement, ChatMessage, JobInfo, NpcDialog, Plot, Building, BuildingType, RemotePlayer, HomeDecorItem, PlacedHomeDecoration,
 } from "@/game/types";
 import { EMOTE_SET } from "@/game/types";
 import { Minimap } from "@/components/Minimap";
@@ -53,6 +53,8 @@ type Props = {
   announcement: Announcement;
   onSelectPlot: (plot: Plot) => void;
   homeInteriorPlot: Plot | null;
+  homeDecorInventory: HomeDecorItem[];
+  homeDecorations: PlacedHomeDecoration[];
   onEnterHome: (plotId: string) => void;
   onLeaveHome: () => void;
   gameStarted: boolean;
@@ -655,8 +657,11 @@ export function IsometricGame(props: Props) {
   return <div className={`game-shell ${props.homeInteriorPlot || showroomOpen ? "home-open" : ""} ${worldMode === "3d" ? "world-mode-3d" : "world-mode-isometric"}`}>
     <div className="game-canvas" ref={mountRef} aria-label={`Dunia ${worldMode === "3d" ? "3D" : "isometrik"} ${props.districtName}`} />
     {props.homeInteriorPlot && <HomeInterior
+      plotId={props.homeInteriorPlot.id}
       plotCode={props.homeInteriorPlot.plot_code}
       characterName={props.characterName}
+      inventoryDecor={props.homeDecorInventory}
+      decorations={props.homeDecorations}
       onExit={leaveHome}
     />}
     {showroomOpen && <VehicleShowroom onExit={leaveShowroom} />}

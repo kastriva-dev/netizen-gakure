@@ -12,6 +12,8 @@ export type Plot = {
 
 export type Building = { plot_id: string; building_type_id: string; owner_id: string };
 export type BuildingType = { id: string; slug: string; name: string };
+export type HomeDecorItem = { id: string; slug: string; name: string; icon: string; quantity: number };
+export type PlacedHomeDecoration = { id: string; plot_id: string; item_id: string; slot: number; slug: string; name: string; icon: string };
 export type Announcement = { title: string; body: string } | null;
 
 export type JobInfo = {

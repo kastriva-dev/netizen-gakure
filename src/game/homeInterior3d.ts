@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { PlacedHomeDecoration } from "@/game/types";
 
 export type HomeRoomControls = {
   setTouch: (x: number, z: number) => void;
@@ -54,7 +55,7 @@ function person() {
   return group;
 }
 
-export function createHomeInterior3D(container: HTMLElement, onFurniture: (message: string) => void, onExit: () => void): HomeRoomControls {
+export function createHomeInterior3D(container: HTMLElement, onFurniture: (message: string) => void, onExit: () => void, decorations: PlacedHomeDecoration[]): HomeRoomControls {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xe5ddca);
   scene.fog = new THREE.Fog(0xe5ddca, 25, 62);
@@ -163,6 +164,21 @@ export function createHomeInterior3D(container: HTMLElement, onFurniture: (messa
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 2.2, 10), trimMat); pole.position.y = 1.1; lamp.add(pole);
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 0.55, 16), new THREE.MeshStandardMaterial({ color: 0xe7c77d, emissive: 0x7e571c, emissiveIntensity: 0.2 })); shade.position.y = 2.25; lamp.add(shade);
   const lampLight = new THREE.PointLight(0xffd78d, 7, 7); lampLight.position.set(-7.2, 2.2, -1); scene.add(lampLight);
+
+  const decorationPositions: [number,number][] = [[-3.5,-0.25],[-3.4,2.1],[1.1,2.8],[2.0,-1.4],[2.55,0.65],[-1.4,4.8]];
+  for (const decoration of decorations) {
+    const [x,z]=decorationPositions[decoration.slot-1]??decorationPositions[0];
+    const placedLamp=new THREE.Group();placedLamp.position.set(x,0,z);room.add(placedLamp);
+    const metal=new THREE.MeshStandardMaterial({color:0x315646,roughness:0.62,metalness:0.18});
+    const bronze=new THREE.MeshStandardMaterial({color:0xb28a3d,roughness:0.55,metalness:0.3});
+    const shadeMaterial=new THREE.MeshStandardMaterial({color:0xf4d889,emissive:0x9a6b1f,emissiveIntensity:0.48,roughness:0.45});
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.31,0.12,16),bronze);base.position.y=0.08;base.castShadow=true;placedLamp.add(base);
+    const stem=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.11,1.62,12),metal);stem.position.y=0.92;stem.castShadow=true;placedLamp.add(stem);
+    const collar=new THREE.Mesh(new THREE.CylinderGeometry(0.29,0.22,0.16,16),bronze);collar.position.y=1.78;placedLamp.add(collar);
+    const shadeMesh=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.56,0.48,18),shadeMaterial);shadeMesh.position.y=2.08;shadeMesh.castShadow=true;placedLamp.add(shadeMesh);
+    const glow=new THREE.PointLight(0xffd78d,3.2,5.4);glow.position.set(x,2.08,z);scene.add(glow);
+    addFurniture(decoration.name,x,z,0.42,0.42,`${decoration.name} menyala hangat di rumahmu.`);
+  }
 
   const avatar = person(); avatar.position.set(0, 0, 4.2); scene.add(avatar);
   furnitureLabel("Ruang keluarga", [-4.5, 3.15, -6.65], scene);

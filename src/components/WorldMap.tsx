@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActionForm } from "@/components/ActionForm";
 import { IsometricGame } from "@/components/IsometricGame";
+import type { HomeDecorItem, PlacedHomeDecoration } from "@/game/types";
 import { claimStarterHome, finishConstruction, helpConstruction, startConstruction } from "@/app/actions";
 
 type District = { id: string; name: string; description: string };
@@ -25,6 +26,8 @@ type Props = {
   wallets: { currency: string; balance: number }[];
   claimedPlotId: string | null;
   announcement: { title: string; body: string } | null;
+  decorInventory: HomeDecorItem[];
+  placedDecorations: PlacedHomeDecoration[];
 };
 
 function formatNumber(value: number) {
@@ -49,6 +52,8 @@ export function WorldMap({
   wallets,
   claimedPlotId,
   announcement,
+  decorInventory,
+  placedDecorations,
 }: Props) {
   const [districtId, setDistrictId] = useState(districts[0]?.id ?? "");
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
@@ -63,6 +68,7 @@ export function WorldMap({
     body: announcement.body.replace(/Lembah Awal/g, "Kota Kembang"),
   } : null;
   const districtPlots = useMemo(() => plots.filter((plot) => plot.district_id === district?.id), [plots, district?.id]);
+  const activeHomeDecorations = useMemo(() => placedDecorations.filter((item) => item.plot_id === activeHomePlotId), [placedDecorations, activeHomePlotId]);
   const activeConstructionPlotIds = useMemo(() => constructions.filter((item) => item.status === "building").map((item) => item.plot_id), [constructions]);
   const available = districtPlots.filter((plot) => !plot.owner_id).length;
   const plotBuilding = selectedPlot && buildings.find((item) => item.plot_id === selectedPlot.id);
@@ -119,6 +125,8 @@ export function WorldMap({
             announcement={displayedAnnouncement}
             onSelectPlot={setSelectedPlot}
             homeInteriorPlot={districtPlots.find((plot) => plot.id === activeHomePlotId) ?? null}
+            homeDecorInventory={decorInventory}
+            homeDecorations={activeHomeDecorations}
             onEnterHome={setActiveHomePlotId}
             onLeaveHome={leaveHome}
             gameStarted={gameStarted}
