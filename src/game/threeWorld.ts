@@ -15,6 +15,7 @@ type ThreeWorldOptions = {
   claimedPlotId: string | null;
   enterHome: (plotId: string) => void;
   enterShowroom: () => void;
+  gatherMaterial: (material: "kayu-pinus" | "batu-sungai") => void;
   appearance: Appearance;
   publishPosition: (position: LocalPosition) => void;
   publishEmote: (emote: string) => void;
@@ -232,6 +233,32 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
       scene.add(treeGroup);
     }
   }
+
+  const resourceNodes: { kind: "kayu-pinus" | "batu-sungai"; x: number; z: number; group: THREE.Group }[] = [];
+  const addResourceNode = (kind: "kayu-pinus" | "batu-sungai", x: number, z: number) => {
+    const group = new THREE.Group(); group.position.set(x, 0, z); scene.add(group);
+    if (kind === "kayu-pinus") {
+      for (let index = 0; index < 3; index++) {
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 2.5, 9), new THREE.MeshStandardMaterial({ color: index === 1 ? 0x9a7048 : 0x7f5d3d, roughness: 0.95 }));
+        log.rotation.z = Math.PI / 2; log.rotation.y = index * 0.16; log.position.set((index - 1) * 0.3, 0.38 + index * 0.12, index * 0.45); log.castShadow = true; group.add(log);
+      }
+    } else {
+      for (let index = 0; index < 4; index++) {
+        const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55 + (index % 2) * 0.16, 0), new THREE.MeshStandardMaterial({ color: index % 2 ? 0x898b7d : 0xa4a38d, roughness: 1 }));
+        stone.position.set((index % 2 ? 0.55 : -0.45), 0.38, index < 2 ? -0.35 : 0.42); stone.castShadow = true; group.add(stone);
+      }
+    }
+    const marker = labelSprite(kind === "kayu-pinus" ? "KAYU · E KUMPULKAN" : "BATU · E KUMPULKAN");
+    marker.position.set(0, 2.8, 0); marker.scale.set(6.7, 1.25, 1); group.add(marker);
+    resourceNodes.push({ kind, x, z, group });
+  };
+  // Titik bahan berada di tepi ruang hijau, jauh dari badan jalan dan jalur utama.
+  addResourceNode("kayu-pinus", 180, 36);
+  addResourceNode("kayu-pinus", -180, -36);
+  addResourceNode("kayu-pinus", 252, -36);
+  addResourceNode("batu-sungai", 180, -36);
+  addResourceNode("batu-sungai", -180, 36);
+  addResourceNode("batu-sungai", -252, -36);
 
   const minX = Math.min(...options.plots.map((plot) => plot.grid_x));
   const minZ = Math.min(...options.plots.map((plot) => plot.grid_y));
@@ -456,6 +483,12 @@ export function createThreeWorld(options: ThreeWorldOptions): WorldControls & { 
     options.onNavigationChange(status);
   };
   const interact = () => {
+    const nearbyResource = resourceNodes.map((node) => ({ node, distance: Math.hypot(node.x - playerX, node.z - playerZ) }))
+      .filter((entry) => entry.distance < 8).sort((a, b) => a.distance - b.distance)[0];
+    if (nearbyResource) {
+      options.gatherMaterial(nearbyResource.node.kind);
+      return;
+    }
     if (Math.hypot(showroomX - playerX, showroomZ + 13 - playerZ) < 8 || Math.hypot(showroomX - playerX, showroomZ - playerZ) < 16) {
       options.enterShowroom();
       return;

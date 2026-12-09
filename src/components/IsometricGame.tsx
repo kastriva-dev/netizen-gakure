@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { takeJob } from "@/app/actions";
+import { gatherWorldMaterial, takeJob } from "@/app/actions";
 import {
   APPEARANCE_LABELS, ACCESSORY_COUNT, Appearance, HAIR_STYLE_COUNT, HAIR_COLORS,
   OUTFIT_COLORS, OUTFIT_STYLE_COUNT, SHOE_COLORS, SKIN_TONES,
@@ -345,6 +345,14 @@ export function IsometricGame(props: Props) {
             claimedPlotId: props.claimedPlotId,
             enterHome,
             enterShowroom,
+            gatherMaterial: (material) => {
+              if (!props.userId) { pushToast("Masuk sebagai warga untuk mengumpulkan bahan.", "error"); return; }
+              const form = new FormData(); form.set("material", material);
+              void gatherWorldMaterial({}, form).then((result) => {
+                if (result.error) pushToast(result.error, "error");
+                else { pushToast(result.success ?? "Bahan berhasil masuk ke tas.", "success"); audio().harvest(); }
+              }).catch(() => pushToast("Bahan gagal dikumpulkan. Coba lagi.", "error"));
+            },
             appearance: bootAppearance,
             publishPosition: context.hooks.publishPosition,
             publishEmote: context.hooks.publishEmote,
@@ -718,7 +726,7 @@ export function IsometricGame(props: Props) {
       {toasts.map((toast) => <div key={toast.id} className={`game-toast ${toast.kind}`}>{toast.text}</div>)}
     </div>
 
-    <div className="desktop-game-help">WASD / ↑ ↓ ← → bergerak · Shift lari · E interaksi (rumah, NPC, bangku, kebun, kerja, mobil) · Esc menu</div>
+    <div className="desktop-game-help">WASD / ↑ ↓ ← → bergerak · Shift lari · E interaksi (bahan alam, rumah, NPC, kendaraan) · Esc menu</div>
 
     <div className="mobile-game-controls">
       <button className="virtual-joystick" type="button" aria-label="Joystick gerak"
