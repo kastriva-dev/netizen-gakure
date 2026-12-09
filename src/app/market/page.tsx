@@ -42,7 +42,33 @@ export default async function MarketPage() {
       <div className="market-grid">{(catalog.data??[]).map((item)=>{const quantity=owned.get(item.id)?.quantity??0;const recipe=recipes.data?.find((row)=>row.output_item_id===item.id);const needs=(ingredients.data??[]).filter((row)=>row.output_item_id===item.id);return <article className="market-item" key={item.id}><div className="market-item-icon">{item.icon}</div><div className="market-item-copy"><small>{categoryName[item.category]??item.category}</small><h3>{item.name}</h3><p>{item.description}</p><span>Di tas: {quantity}</span></div><div className="market-item-buy"><b>{fmt(item.buy_price)} <small>WGC</small></b><ActionForm action={buyMarketItem} button="Beli"><input type="hidden" name="item" value={item.id}/><input type="number" name="quantity" min="1" max="20" defaultValue="1" aria-label={`Jumlah ${item.name}`}/></ActionForm>{recipe&&<ActionForm action={craftInventoryItem} button="Rakit"><input type="hidden" name="item" value={item.id}/><small className="recipe-cost">{needs.map((need)=>{const material=catalog.data?.find((candidate)=>candidate.id===need.item_id);return `${need.quantity} ${material?.icon??"📦"}`}).join(" + ")}</small></ActionForm>}</div></article>})}</div>
     </section>
     <section className="market-section inventory-section"><div className="market-section-heading"><div><small>BARANG MILIKMU</small><h2>Tas warga</h2></div><span>{inventory.data?.length??0} jenis barang</span></div>
-      {inventory.data?.length?<div className="inventory-grid">{inventory.data.map((entry)=>{const item=Array.isArray(entry.item_catalog)?entry.item_catalog[0]:entry.item_catalog;if(!item)return null;return <article className="inventory-item" key={entry.item_id}><span className="market-item-icon">{item.icon}</span><div className="inventory-copy"><h3>{item.name}</h3><small>{entry.quantity} buah · nilai jual {fmt(item.sell_price)} WGC/buah</small></div><div className="inventory-actions">{item.usable&&<ActionForm action={useInventoryItem} button="Gunakan"><input type="hidden" name="item" value={entry.item_id}/></ActionForm>}<ActionForm action={sellMarketItem} button="Jual"><input type="hidden" name="item" value={entry.item_id}/><input type="number" name="quantity" min="1" max={Math.min(99,entry.quantity)} defaultValue="1" aria-label={`Jumlah ${item.name} untuk dijual`}/></ActionForm>}<details className="listing-create"><summary>Lapak</summary><ActionForm action={createPlayerMarketListing} button="Pasang"><input type="hidden" name="item" value={entry.item_id}/><input type="number" name="quantity" min="1" max={Math.min(99,entry.quantity)} defaultValue="1" aria-label={`Jumlah ${item.name} di lapak`}/><input type="number" name="unit_price" min="1" max="1000000" defaultValue={Math.max(1,item.sell_price)} aria-label={`Harga ${item.name} per buah dalam WGC`}/></ActionForm></details></div></article>})}</div>:<div className="market-empty"><span>🎒</span><b>Tasmu masih kosong</b><p>Ambil bingkisan warga baru di pasar dan mulailah petualangan.</p></div>}
+      {inventory.data?.length ? (
+        <div className="inventory-grid">
+          {inventory.data.map((entry) => {
+            const item = Array.isArray(entry.item_catalog) ? entry.item_catalog[0] : entry.item_catalog;
+            if (!item) return null;
+            return <article className="inventory-item" key={entry.item_id}>
+              <span className="market-item-icon">{item.icon}</span>
+              <div className="inventory-copy"><h3>{item.name}</h3><small>{entry.quantity} buah · nilai jual {fmt(item.sell_price)} WGC/buah</small></div>
+              <div className="inventory-actions">
+                {item.usable && <ActionForm action={useInventoryItem} button="Gunakan"><input type="hidden" name="item" value={entry.item_id}/></ActionForm>}
+                <ActionForm action={sellMarketItem} button="Jual">
+                  <input type="hidden" name="item" value={entry.item_id}/>
+                  <input type="number" name="quantity" min="1" max={Math.min(99, entry.quantity)} defaultValue="1" aria-label={`Jumlah ${item.name} untuk dijual`}/>
+                </ActionForm>
+                <details className="listing-create">
+                  <summary>Lapak</summary>
+                  <ActionForm action={createPlayerMarketListing} button="Pasang">
+                    <input type="hidden" name="item" value={entry.item_id}/>
+                    <input type="number" name="quantity" min="1" max={Math.min(99, entry.quantity)} defaultValue="1" aria-label={`Jumlah ${item.name} di lapak`}/>
+                    <input type="number" name="unit_price" min="1" max="1000000" defaultValue={Math.max(1, item.sell_price)} aria-label={`Harga ${item.name} per buah dalam WGC`}/>
+                  </ActionForm>
+                </details>
+              </div>
+            </article>;
+          })}
+        </div>
+      ) : <div className="market-empty"><span>🎒</span><b>Tasmu masih kosong</b><p>Ambil bingkisan warga baru di pasar dan mulailah petualangan.</p></div>}
     </section>
     <section className="market-section inventory-section"><div className="market-section-heading"><div><small>EKONOMI ANTARWARGA</small><h2>Lapak warga</h2></div><span>Barang ditahan aman sampai dibeli atau ditarik</span></div>
       {listings.data?.length?<div className="inventory-grid">{listings.data.map((listing)=>{const item=Array.isArray(listing.item_catalog)?listing.item_catalog[0]:listing.item_catalog;if(!item)return null;const own=listing.seller_id===user.id;return <article className="inventory-item" key={listing.id}><span className="market-item-icon">{item.icon}</span><div className="inventory-copy"><h3>{item.name} · {listing.quantity} buah</h3><small>{fmt(listing.unit_price)} WGC/buah · lapak {sellerNames.get(listing.seller_id)??"Warga"}</small></div><div className="inventory-actions">{listing.status==="active"?(own?<ActionForm action={cancelPlayerMarketListing} button="Tarik lapak"><input type="hidden" name="listing" value={listing.id}/></ActionForm>:<ActionForm action={buyPlayerMarketListing} button={`Beli · ${fmt(listing.unit_price*listing.quantity)} WGC`}><input type="hidden" name="listing" value={listing.id}/></ActionForm>):<span className="listing-status">{listing.status==="sold"?"Terjual":"Ditarik"}</span>}</div></article>})}</div>:<div className="market-empty"><span>🤝</span><b>Belum ada lapak warga</b><p>Pasang barang dari tasmu; warga lain dapat membelinya dengan WGC.</p></div>}
